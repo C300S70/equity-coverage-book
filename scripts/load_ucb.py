@@ -356,9 +356,15 @@ def main():
     ITEMS = [
         ("risk_free_rate", "WACC", "B2", "market", "ratio"),
         ("erp", "ERP", erp_cell, "damodaran", "ratio"),
-        ("beta", "Beta", "B6", "peer_bottom_up", "ratio"),
-        ("beta_raw", "Beta", "B2", "peer_bottom_up", "ratio"),
-        ("beta_unlevered", "Beta", "B3", "peer_bottom_up", "ratio"),
+        ("beta", "Beta", "B6",
+         "damodaran_industry" if "damodaran" in str(val("Beta", "C3") or "").lower()
+         else "peer_bottom_up", "ratio"),
+        ("beta_raw", "Beta", "B2",
+         "damodaran_industry" if "damodaran" in str(val("Beta", "C2") or "").lower()
+         else "peer_bottom_up", "ratio"),
+        ("beta_unlevered", "Beta", "B3",
+         "damodaran_industry" if "damodaran" in str(val("Beta", "C3") or "").lower()
+         else "peer_bottom_up", "ratio"),
         ("debt_equity", "Beta", "B4", "market_value", "ratio"),
         ("cost_of_equity", "WACC", "B5", "formula", "ratio"),
         ("cost_of_debt", "WACC", "B6", "market", "ratio"),
@@ -467,7 +473,7 @@ def main():
     for row in range(10, 40):
         name = val("Beta", f"A{row}")
         if not name:
-            continue
+            break   # peer detail table only: stop at the first blank row
         def num(cell):
             v = val("Beta", cell)
             return float(v) if isinstance(v, (int, float)) else None
