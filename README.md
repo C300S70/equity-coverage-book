@@ -2,19 +2,19 @@
 
 The book object: a concept-level data model that turns a firm's existing valuation workbooks into a queryable, replayable system.
 
-Status: schema v0.2, 29 December 2026. Two instantiations done on one gold-set model (15-sheet hand-built NVIDIA workbook, kept private): version 1 (statements, forecast, DCF) and version 2 (WACC build, peer betas).
+Status: schema v0.3, 29 December 2026. Instantiated on two gold-set models (kept private): NVIDIA, 15-sheet hand-built workbook (versions 1 and 2), and SPCX, 31-sheet scenario/SOTP workbook over a CapitalIQ export (heterogeneity test).
 
 ## What is in this repository
 
-- `schema/schema_v0.sql`: sixteen tables in four layers.
+- `schema/schema_v0.sql`: eighteen tables in four layers.
   - Dictionary: `concept`
   - Source: `issuer`, `filing`, `fact`, `fact_check`
-  - Model and judgment: `model`, `scenario`, `binding`, `assumption`, `estimate`, `valuation`, `peer`, `decision`, `catalyst`
+  - Model and judgment: `model`, `scenario`, `binding`, `assumption`, `estimate`, `valuation`, `peer`, `sotp_component`, `consensus`, `decision`, `catalyst`
   - Trust and queries: `version`, `exposure`
-- `scripts/load_nvda.py`: loads one workbook plus its 10-K XBRL facts into the schema (facts, bindings, assumptions, estimates, valuation, peer, decision, version).
-- `scripts/verify_nvda.py`: checks the load: facts against the workbook cells, the three invariants, the WACC build, the deterministic DCF recalculation, the file hash.
+- `scripts/load_nvda.py` and `scripts/load_spcx.py`: load one workbook (plus the 10-K XBRL facts for NVIDIA) into the schema.
+- `scripts/verify_nvda.py` and `scripts/verify_spcx.py`: check a load: facts against the workbook cells, the invariants, the WACC build, the deterministic DCF recalculation, the file hash.
 
-Changes found by loading the workbooks: v0.1 adds `decision` and `catalyst` (the Decision tab had nowhere to go); v0.2 adds `peer` (the Beta tab's peer detail and the Peers tab had nowhere to go).
+Changes found by loading the workbooks: v0.1 adds `decision` and `catalyst` (the Decision tab had nowhere to go); v0.2 adds `peer` (the Beta tab's peer detail had nowhere to go); v0.3 adds `sotp_component` and `consensus`, and allows a fact without a filing when the source is a vendor export.
 
 ## What stays out
 

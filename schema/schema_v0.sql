@@ -1,7 +1,9 @@
--- Book object schema, v0.2. Draft 29 December 2026.
+-- Book object schema, v0.3. Draft 29 December 2026.
 -- v0.1 adds decision and catalyst, found missing on the first instantiation
 -- (NVIDIA gold-set model has a Decision tab that had nowhere to go).
 -- v0.2 adds peer, found missing when the Beta tab's peer detail was loaded.
+-- v0.3 from the SPCX heterogeneity test: fact.filing_id may be NULL for
+-- vendor-export facts; adds sotp_component and consensus.
 -- One SQLite/DuckDB file per book. concept_id is the join key across models.
 -- Layers: dictionary (concept), source (issuer, filing, fact, fact_check),
 --         model (model, scenario, binding, assumption, estimate, valuation,
@@ -51,7 +53,7 @@ CREATE TABLE filing (
 
 CREATE TABLE fact (
   fact_id      TEXT PRIMARY KEY,
-  filing_id    TEXT NOT NULL REFERENCES filing(filing_id),
+  filing_id    TEXT REFERENCES filing(filing_id),  -- NULL when method = vendor_export
   concept_id   TEXT NOT NULL REFERENCES concept(concept_id),
   period_start TEXT,
   period_end   TEXT NOT NULL,
@@ -170,6 +172,28 @@ CREATE TABLE peer (
   beta_unlevered REAL,
   as_of_date   TEXT,
   source       TEXT
+);
+
+CREATE TABLE sotp_component (
+  sotp_id       TEXT PRIMARY KEY,
+  model_id      TEXT NOT NULL REFERENCES model(model_id),
+  segment       TEXT NOT NULL,
+  method        TEXT,           -- ev_sales_multiple | ev_ebitda_multiple
+  revenue       REAL,           -- forward revenue the multiple is applied to
+  multiple      REAL,
+  value         REAL,           -- USD millions
+  weight        REAL,           -- share of enterprise value
+  value_per_share REAL
+);
+
+CREATE TABLE consensus (
+  consensus_id TEXT PRIMARY KEY,
+  model_id     TEXT NOT NULL REFERENCES model(model_id),
+  kind         TEXT NOT NULL,   -- analyst | average | median | low | high | summary
+  firm         TEXT,
+  rating       TEXT,
+  price_target REAL,
+  n_analysts   INTEGER
 );
 
 CREATE TABLE decision (
