@@ -350,9 +350,12 @@ def main():
         add_b(concept, "assumption", "NWC", f"L{row}:P{row}", f"A{row}", f"L{row}",
               "cols L-P = FY2026E-FY2030E")
 
+    erp_cell = "B2"
+    if isinstance(val("ERP", "B3"), (int, float)) and val("ERP", "B3"):
+        erp_cell = "B3"   # eurozone issuer: the selector in WACC!B3 reads this row first
     ITEMS = [
         ("risk_free_rate", "WACC", "B2", "market", "ratio"),
-        ("erp", "ERP", "B2", "damodaran", "ratio"),
+        ("erp", "ERP", erp_cell, "damodaran", "ratio"),
         ("beta", "Beta", "B6", "peer_bottom_up", "ratio"),
         ("beta_raw", "Beta", "B2", "peer_bottom_up", "ratio"),
         ("beta_unlevered", "Beta", "B3", "peer_bottom_up", "ratio"),
@@ -392,8 +395,13 @@ def main():
             v = val("Forecasts", f"{col}{row}")
             if v is None or isinstance(v, str):
                 continue
-            assumptions.append((concept, float(v), yr, "ratio", "historical_median",
-                                "generated default: median FY2021-FY2025; overwrite",
+            note = val("Forecasts", f"G{row}")
+            if not note or str(note) == "median 5Y (generated default; overwrite)":
+                note = "generated default: median FY2021-FY2025; overwrite"
+                basis = "historical_median"
+            else:
+                basis = "analyst"
+            assumptions.append((concept, float(v), yr, "ratio", basis, str(note),
                                 bid_map.get((concept, "assumption", "Forecasts"))))
     for row, concept in [("7", "dso"), ("8", "inventory_pct_revenue"), ("9", "dpo")]:
         for k, col in enumerate("LMNOP"):
@@ -453,6 +461,23 @@ def main():
                     "currency,weight,formula,binding_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (f"V-{i:04d}", MODEL, SCENARIO, "dcf", metric, float(v), "EUR", None,
                      frm("DCF", cell), bid_map.get((metric, "output", "DCF"))))
+
+    # peer beta detail (Beta tab, rows 10+, written by the analyst in v2)
+    npeer = 0
+    for row in range(10, 40):
+        name = val("Beta", f"A{row}")
+        if not name:
+            continue
+        def num(cell):
+            v = val("Beta", cell)
+            return float(v) if isinstance(v, (int, float)) else None
+        con.execute("INSERT INTO peer(peer_id,model_id,name,ticker,beta_levered,tax_rate,"
+                    "total_debt,market_cap,debt_equity,beta_unlevered,as_of_date,source) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (f"UCB-2025-P{npeer + 1}", MODEL, str(name),
+                     val("Beta", f"B{row}"), num(f"C{row}"), num(f"G{row}"), None, None,
+                     num(f"F{row}"), num(f"H{row}"), None, val("Beta", f"I{row}")))
+        npeer += 1
 
     def collect(sql):
         return [str(r[0]) for r in con.execute(sql).fetchall()]
