@@ -90,7 +90,27 @@ def main():
         "WHERE x.binding_id IS NULL OR b.binding_id IS NULL").fetchone()[0]
     check(orphan_ass == 0, f"no orphan assumption rows ({orphan_ass})")
     ver = con.execute("SELECT COUNT(*) FROM version").fetchone()[0]
-    check(ver == 1, f"one version row ({ver})")
+    check(ver >= 1, f"version rows present ({ver})")
+
+    # 2b. WACC build: recompute the WACC from the stored components
+    comp = {r[0]: r[1] for r in con.execute(
+        "SELECT concept_id, value FROM assumption WHERE concept_id IN ('risk_free_rate','erp',"
+        "'beta','cost_of_debt','cost_of_debt_after_tax','equity_weight','debt_weight','wacc')")}
+    if comp:
+        ke = comp["risk_free_rate"] + comp["beta"] * comp["erp"]
+        wacc_calc = comp["equity_weight"] * ke + comp["debt_weight"] * comp["cost_of_debt_after_tax"]
+        check(abs(wacc_calc - comp["wacc"]) < 1e-5,
+              f"WACC build: ke {ke:.4%} and wacc {wacc_calc:.4%} equal stored {comp['wacc']:.4%}")
+        peers = con.execute("SELECT beta_levered, beta_unlevered FROM peer WHERE model_id='NVDA-2026'"
+                            ).fetchall()
+        if peers:
+            bl = sum(p[0] for p in peers) / len(peers)
+            bu = sum(p[1] for p in peers) / len(peers)
+            check(abs(bl - con.execute("SELECT value FROM assumption WHERE concept_id='beta_raw'")
+                      .fetchone()[0]) < 1e-4 and
+                  abs(bu - con.execute("SELECT value FROM assumption WHERE concept_id='beta_unlevered'")
+                      .fetchone()[0]) < 1e-4,
+                  f"peer mean beta_levered {bl:.4f} and beta_unlevered {bu:.4f} match stored assumptions")
 
     # 3. deterministic recalculation of the DCF from estimates + assumptions
     wacc = con.execute("SELECT value FROM assumption WHERE concept_id='wacc'").fetchone()[0]
@@ -124,7 +144,7 @@ def main():
 
     print("\ncounts:")
     for t in ["concept", "issuer", "filing", "fact", "model", "scenario", "binding", "assumption",
-              "estimate", "valuation", "decision", "catalyst", "version"]:
+              "estimate", "valuation", "decision", "catalyst", "peer", "version"]:
         print(f"  {t:11s} {con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]}")
     print("\nbook query example (all models, value per share vs price):")
     for r in con.execute(

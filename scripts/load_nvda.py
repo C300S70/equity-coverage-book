@@ -174,6 +174,29 @@ CONCEPTS = [
      "Gordon growth terminal value at the end of the forecast.", [], ["Terminal value"]),
     ("pv_terminal_value", "Discounted terminal value", "valuation", None, "currency", None, None,
      "Terminal value discounted to the valuation date.", [], ["Discounted terminal value"]),
+    ("risk_free_rate", "Risk-free rate", "valuation", None, "ratio", None, None,
+     "Yield on the 10-year US Treasury at the valuation date.", [], ["Risk-free rate"]),
+    ("erp", "Equity risk premium", "valuation", None, "ratio", None, None,
+     "Implied equity risk premium (Damodaran) for the United States.", [],
+     ["Equity risk premium", "ERP (Damodaran)"]),
+    ("beta", "Levered beta", "valuation", None, "ratio", None, None,
+     "Relevered beta used in the cost of equity.", [], ["Levered beta", "Relevered beta"]),
+    ("beta_raw", "Raw (levered) beta - peers", "valuation", None, "ratio", None, None,
+     "Mean levered beta of the peer set, before unlevering.", [], ["Raw (levered) beta - peers"]),
+    ("beta_unlevered", "Unlevered beta (avg peers)", "valuation", None, "ratio", None, None,
+     "Mean unlevered beta of the peer set (Hamada).", [], ["Unlevered beta (avg peers)"]),
+    ("debt_equity", "Debt / equity", "valuation", None, "ratio", None, None,
+     "Market debt to equity ratio of the issuer.", [], ["Debt / equity"]),
+    ("cost_of_equity", "Cost of equity (CAPM)", "valuation", None, "ratio", None, None,
+     "Risk-free rate plus beta times the equity risk premium.", [], ["Cost of equity (CAPM)"]),
+    ("cost_of_debt", "Cost of debt (pre-tax)", "valuation", None, "ratio", None, None,
+     "Pre-tax cost of debt of the issuer.", [], ["Cost of debt (pre-tax)"]),
+    ("cost_of_debt_after_tax", "After-tax cost of debt", "valuation", None, "ratio", None, None,
+     "Pre-tax cost of debt times one minus the tax rate.", [], ["After-tax cost of debt"]),
+    ("equity_weight", "Equity weight", "valuation", None, "ratio", None, None,
+     "Market equity weight in the WACC.", [], ["Equity weight"]),
+    ("debt_weight", "Debt weight", "valuation", None, "ratio", None, None,
+     "Market debt weight in the WACC.", [], ["Debt weight"]),
     ("wacc", "Weighted average cost of capital", "valuation", None, "ratio", None, None,
      "Discount rate applied to FCFF.", [], ["WACC"]),
     ("terminal_growth", "Terminal growth rate", "valuation", None, "ratio", None, None,
@@ -283,6 +306,11 @@ def main():
     ap.add_argument("--financials", required=True)
     ap.add_argument("--submissions", nargs="+", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--version-no", type=int, default=1)
+    ap.add_argument("--parent-version", default=None)
+    ap.add_argument("--change-log", default=None)
+    ap.add_argument("--prior", action="append", default=[],
+                    help="ID|version_no|created_at|facts_hash|assumptions_hash|bindings_hash")
     args = ap.parse_args()
 
     if os.path.exists(args.out):
@@ -425,7 +453,19 @@ def main():
                          "cols O-S = FY2027E-FY2031E"))
     # assumptions (single cells and driver rows)
     bindings += [
-        ("wacc", "assumption", "DCF", "B3", str(val("DCF", "A3")), None, None),
+        ("wacc", "assumption", "WACC", "B11", str(val("WACC", "A11")), frm("WACC", "B11"), None),
+        ("risk_free_rate", "assumption", "WACC", "B2", str(val("WACC", "A2")), None, None),
+        ("erp", "assumption", "ERP", "B2", str(val("ERP", "A2")), None, None),
+        ("cost_of_equity", "assumption", "WACC", "B5", str(val("WACC", "A5")), frm("WACC", "B5"), None),
+        ("cost_of_debt", "assumption", "WACC", "B6", str(val("WACC", "A6")), None, None),
+        ("cost_of_debt_after_tax", "assumption", "WACC", "B8", str(val("WACC", "A8")),
+         frm("WACC", "B8"), None),
+        ("equity_weight", "assumption", "WACC", "B9", str(val("WACC", "A9")), frm("WACC", "B9"), None),
+        ("debt_weight", "assumption", "WACC", "B10", str(val("WACC", "A10")), frm("WACC", "B10"), None),
+        ("beta", "assumption", "Beta", "B6", str(val("Beta", "A6")), frm("Beta", "B6"), None),
+        ("beta_raw", "assumption", "Beta", "B2", str(val("Beta", "A2")), frm("Beta", "B2"), None),
+        ("beta_unlevered", "assumption", "Beta", "B3", str(val("Beta", "A3")), frm("Beta", "B3"), None),
+        ("debt_equity", "assumption", "Beta", "B4", str(val("Beta", "A4")), frm("Beta", "B4"), None),
         ("terminal_growth", "assumption", "DCF", "B4", str(val("DCF", "A4")), None, None),
         ("net_debt", "assumption", "DCF", "B10", str(val("DCF", "A10")), None, None),
         ("minority_interest", "assumption", "DCF", "B11", str(val("DCF", "A11")), None, None),
@@ -473,18 +513,33 @@ def main():
 
     # ------------------------- assumptions -------------------------
     assumptions = []
+    for concept, sheet, vcell, ncell, basis in [
+        ("risk_free_rate", "WACC", "B2", "C2", "market"),
+        ("erp", "ERP", "B2", "C2", "damodaran"),
+        ("beta", "Beta", "B6", "C6", "peer_bottom_up"),
+        ("beta_raw", "Beta", "B2", "C2", "peer_bottom_up"),
+        ("beta_unlevered", "Beta", "B3", "C3", "peer_bottom_up"),
+        ("debt_equity", "Beta", "B4", "C4", "market_value"),
+        ("cost_of_equity", "WACC", "B5", "C5", "formula"),
+        ("cost_of_debt", "WACC", "B6", "C6", "filing"),
+        ("cost_of_debt_after_tax", "WACC", "B8", "C8", "formula"),
+        ("equity_weight", "WACC", "B9", "C9", "market_value"),
+        ("debt_weight", "WACC", "B10", "C10", "market_value"),
+        ("wacc", "WACC", "B11", "C11", "formula"),
+    ]:
+        assumptions.append((concept, float(val(sheet, vcell)), "ratio", basis, None, None,
+                            str(val(sheet, ncell)), bid(concept, "assumption", sheet)))
     for concept, value_cell, basis, note in [
-        ("wacc", "B3", "analyst", val("DCF", "C3")),
         ("terminal_growth", "B4", "analyst", val("DCF", "C4")),
         ("net_debt", "B10", "analyst", val("DCF", "C10")),
         ("minority_interest", "B11", "analyst", val("DCF", "C11")),
         ("diluted_shares", "B13", "analyst", val("DCF", "C13")),
         ("price", "B15", "market_close", val("DCF", "C15")),
     ]:
-        assumptions.append((concept, float(val("DCF", value_cell)), "ratio" if concept in (
-            "wacc", "terminal_growth") else "currency" if concept in (
-            "net_debt", "minority_interest", "price") else "count",
-            basis, None, None, note, bid(concept, "assumption", "DCF")))
+        assumptions.append((concept, float(val("DCF", value_cell)),
+                            "ratio" if concept == "terminal_growth" else
+                            "currency" if concept in ("net_debt", "minority_interest", "price")
+                            else "count", basis, None, None, note, bid(concept, "assumption", "DCF")))
     for concept, cell, unit in [("dso", "M13", "days"), ("inventory_pct_revenue", "M14", "ratio"),
                                 ("dpo", "M15", "days")]:
         assumptions.append((concept, float(val("NWC", cell)), unit, "historical_median", None, None,
@@ -500,6 +555,17 @@ def main():
                     "basis,from_year,to_year,source_note,binding_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (f"A-{i:03d}", MODEL, SCENARIO if y0 else None, concept, v, unit, basis, y0, y1,
                      None if note is None else str(note), b))
+
+    # ------------------------- peers (Beta tab peer detail) -------------------------
+    for i, row in enumerate(range(10, 16), start=1):
+        con.execute("INSERT INTO peer(peer_id,model_id,name,ticker,beta_levered,tax_rate,total_debt,"
+                    "market_cap,debt_equity,beta_unlevered,as_of_date,source) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (f"NVDA-2026-P{i}", MODEL, str(val("Beta", f"A{row}")), None,
+                     float(val("Beta", f"B{row}")), float(val("Beta", f"C{row}")),
+                     float(val("Beta", f"D{row}")), float(val("Beta", f"E{row}")),
+                     float(val("Beta", f"F{row}")), float(val("Beta", f"G{row}")), None,
+                     "beta 5Y monthly vs S&P 500, readings 9-18 Sep 2026"))
 
     # ------------------------- estimates -------------------------
     est_rows = [("revenue", 2), ("revenue_growth", 3), ("cost_of_revenue", 4), ("gross_profit", 6),
@@ -570,10 +636,23 @@ def main():
         "SELECT assumption_id||'|'||value FROM assumption ORDER BY assumption_id", 0)))
     bh = sha256_text("\n".join(collect(
         "SELECT binding_id||'|'||sheet||'|'||cell FROM binding ORDER BY binding_id", 0)))
-    con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
-                "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                ("NVDA-2026-v1", MODEL, 1, now, "Gregoire Defawe", None, None, fh, ah, bh))
+    if args.version_no == 1:
+        con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                    "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    ("NVDA-2026-v1", MODEL, 1, now, "Gregoire Defawe", None, None, fh, ah, bh))
+    else:
+        for p in args.prior:
+            vid, vno, cat, pf, pa, pb = p.split("|")
+            con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                        "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (vid, MODEL, int(vno), cat, "Gregoire Defawe", None, None, pf, pa, pb))
+        con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                    "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (f"NVDA-2026-v{args.version_no}", MODEL, args.version_no, now, "Gregoire Defawe",
+                     args.parent_version, args.change_log, fh, ah, bh))
 
     con.commit()
     print("facts", n_facts)

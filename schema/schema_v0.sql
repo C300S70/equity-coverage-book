@@ -1,6 +1,7 @@
--- Book object schema, v0.1. Draft 29 December 2026.
+-- Book object schema, v0.2. Draft 29 December 2026.
 -- v0.1 adds decision and catalyst, found missing on the first instantiation
 -- (NVIDIA gold-set model has a Decision tab that had nowhere to go).
+-- v0.2 adds peer, found missing when the Beta tab's peer detail was loaded.
 -- One SQLite/DuckDB file per book. concept_id is the join key across models.
 -- Layers: dictionary (concept), source (issuer, filing, fact, fact_check),
 --         model (model, scenario, binding, assumption, estimate, valuation,
@@ -154,6 +155,21 @@ CREATE TABLE valuation (
   weight       REAL,           -- synthesis weight or scenario weight
   formula      TEXT,
   binding_id   TEXT REFERENCES binding(binding_id)
+);
+
+CREATE TABLE peer (
+  peer_id      TEXT PRIMARY KEY,
+  model_id     TEXT NOT NULL REFERENCES model(model_id),
+  name         TEXT NOT NULL,
+  ticker       TEXT,
+  beta_levered REAL,
+  tax_rate     REAL,
+  total_debt   REAL,
+  market_cap   REAL,
+  debt_equity  REAL,
+  beta_unlevered REAL,
+  as_of_date   TEXT,
+  source       TEXT
 );
 
 CREATE TABLE decision (
