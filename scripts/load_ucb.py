@@ -144,6 +144,14 @@ NEW_CONCEPTS = [
      "ratio", None, None, None, [], []),
     ("shares_outstanding", "Shares outstanding", "valuation", None, "count", None, None,
      "Shares issued less own shares held.", [], []),
+    ("revenue_share_usd", "Share of net sales denominated in USD", "driver", None, "ratio", None,
+     None, "Proxy for currency exposure: net sales by geographical area.", [], []),
+    ("revenue_share_reporting_currency", "Share of net sales in the reporting currency", "driver",
+     None, "ratio", None, None, None, [], []),
+    ("fx_sensitivity_10pct_equity_usd", "Disclosed 10 pct EUR move, impact on equity (USD)",
+     "driver", None, "currency", None, None, "Read from the financial risk note.", [], []),
+    ("fx_sensitivity_10pct_pl_usd", "Disclosed 10 pct EUR move, impact on income statement (USD)",
+     "driver", None, "currency", None, None, None, [], []),
 ]
 
 IS_FACTS = {"revenue": 2, "cost_of_revenue": 3, "sales_marketing": 5, "rnd": 6,
@@ -467,6 +475,31 @@ def main():
                     "currency,weight,formula,binding_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (f"V-{i:04d}", MODEL, SCENARIO, "dcf", metric, float(v), "EUR", None,
                      frm("DCF", cell), bid_map.get((metric, "output", "DCF"))))
+
+    # FX exposure block: manual inputs read from the annual report (Exposure tab)
+    ex_rows = [(2, "revenue_share_usd", "ratio"), (3, "revenue_share_reporting_currency", "ratio"),
+               (4, "fx_sensitivity_10pct_equity_usd", "currency"),
+               (5, "fx_sensitivity_10pct_pl_usd", "currency")]
+    if "Exposure" in wbv.sheetnames:
+        for row, concept, unit in ex_rows:
+            v = val("Exposure", f"B{row}")
+            if not isinstance(v, (int, float)):
+                continue
+            loc = val("Exposure", f"C{row}")
+            con.execute("INSERT INTO fact(fact_id,filing_id,concept_id,period_start,period_end,"
+                        "period_type,value,unit,decimals,xbrl_tag,locator,method,confidence) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (f"UCB-FY2025-{concept}", "UCB-ESEF-FY2025", concept, "2025-01-01",
+                         "2025-12-31", "duration", float(v), unit, None, None,
+                         None if loc is None else str(loc), "manual", "confirmed"))
+        sens = val("Exposure", "B7")
+        if isinstance(sens, (int, float)):
+            con.execute("INSERT INTO exposure(exposure_id,model_id,factor_class,factor_id,channel,"
+                        "direction,sensitivity,unit,basis_concept,basis_evidence,confidence) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        ("UCB-2025-X1", MODEL, "fx", "eur_usd", "revenue", "negative",
+                         float(sens), "pct_ebit_per_10pct", "revenue_share_usd",
+                         "UCB-FY2025-revenue_share_usd", "low"))
 
     # peer beta detail (Beta tab, rows 10+, written by the analyst in v2)
     npeer = 0

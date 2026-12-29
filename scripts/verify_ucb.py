@@ -159,6 +159,15 @@ def main():
     check([(r[0], r[1]) for r in dna] == [("manual", 5)],
           f"D&A stored as method=manual for all 5 years {[(r[0], r[1]) for r in dna]}")
 
+    # 8b. FX exposure row ties to the manual revenue share fact
+    ex = con.execute("SELECT sensitivity FROM exposure WHERE model_id=? AND factor_class='fx'",
+                     (MODEL,)).fetchone()
+    share = con.execute("SELECT value FROM fact WHERE fact_id='UCB-FY2025-revenue_share_usd'"
+                        ).fetchone()
+    check(ex is not None and share is not None and abs(ex[0] - 0.1 * share[0]) < 1e-9,
+          f"FX exposure row: {ex[0] if ex else 'missing'} = 0.1 x revenue share "
+          f"{share[0] if share else 'missing'}")
+
     # 9. invariants
     orphan_e = con.execute("SELECT COUNT(*) FROM estimate e LEFT JOIN binding b ON "
                            "e.binding_id=b.binding_id WHERE e.binding_id IS NULL OR "
