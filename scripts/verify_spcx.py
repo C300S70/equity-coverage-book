@@ -85,6 +85,17 @@ def main():
     check(abs(per_share - stored) < 0.01,
           f"base DCF recomputes to {per_share:.2f} USD (stored {stored:.2f})")
 
+    # 2b. FCFF rebuild with the normalised sign convention: capex positive,
+    # change in NWC signed (positive = cash outflow)
+    for yr in (2026, 2030):
+        vals = {r[0]: r[1] for r in con.execute(
+            "SELECT concept_id, value FROM estimate WHERE model_id=? AND scenario_id=? AND year=? "
+            "AND concept_id IN ('nopat','dna','capex','change_nwc','fcff')",
+            (MODEL, MODEL + "-base", yr))}
+        rebuilt = vals["nopat"] + vals["dna"] - vals["capex"] - vals["change_nwc"]
+        check(abs(rebuilt - vals["fcff"]) < 0.01,
+              f"FCFF rebuild {yr}: {rebuilt:.1f} equals stored {vals['fcff']:.1f}")
+
     # 3. SOTP recompute
     ev = con.execute("SELECT SUM(value) FROM sotp_component WHERE model_id=?", (MODEL,)).fetchone()[0]
     sotp_ps = (ev + cash - debt) / sh

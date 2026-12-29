@@ -366,7 +366,10 @@ def main():
                 v = val(fsheet, f"{col}{row}")
                 if v is None or isinstance(v, str):
                     continue
-                est.append((concept, code, yr, float(v), frm(fsheet, f"{col}{row}"),
+                vv = float(v)
+                if concept == "capex":
+                    vv = abs(vv)  # normalise to the concept convention: outflow positive
+                est.append((concept, code, yr, vv, frm(fsheet, f"{col}{row}"),
                             bid(concept, "forecast", code)))
             for row, concept in SEGMENTS.items():
                 v = val(asheet, f"{col}{row}")
