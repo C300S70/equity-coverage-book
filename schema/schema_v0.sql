@@ -1,8 +1,10 @@
--- Book object schema, v0. Draft 29 December 2026.
+-- Book object schema, v0.1. Draft 29 December 2026.
+-- v0.1 adds decision and catalyst, found missing on the first instantiation
+-- (NVIDIA gold-set model has a Decision tab that had nowhere to go).
 -- One SQLite/DuckDB file per book. concept_id is the join key across models.
 -- Layers: dictionary (concept), source (issuer, filing, fact, fact_check),
---         model (model, scenario, binding, assumption, estimate, valuation),
---         trust and queries (version, exposure).
+--         model (model, scenario, binding, assumption, estimate, valuation,
+--         decision, catalyst), trust and queries (version, exposure).
 
 PRAGMA foreign_keys = ON;
 
@@ -152,6 +154,28 @@ CREATE TABLE valuation (
   weight       REAL,           -- synthesis weight or scenario weight
   formula      TEXT,
   binding_id   TEXT REFERENCES binding(binding_id)
+);
+
+CREATE TABLE decision (
+  decision_id          TEXT PRIMARY KEY,
+  model_id             TEXT NOT NULL REFERENCES model(model_id),
+  scenario_id          TEXT REFERENCES scenario(scenario_id),
+  as_of_date           TEXT,
+  rating               TEXT,   -- OVERWEIGHT | NEUTRAL | UNDERWEIGHT
+  price_target         REAL,
+  expected_return      REAL,
+  dcf_value_per_share  REAL,
+  dcf_verdict          TEXT,   -- BUY | HOLD | SELL from the DCF rule
+  synthesis_note       TEXT,   -- weights and methods behind the target
+  kill_criteria        TEXT
+);
+
+CREATE TABLE catalyst (
+  catalyst_id TEXT PRIMARY KEY,
+  decision_id TEXT NOT NULL REFERENCES decision(decision_id),
+  rank        INTEGER,
+  description TEXT,
+  window      TEXT
 );
 
 CREATE TABLE version (
