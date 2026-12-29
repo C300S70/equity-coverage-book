@@ -367,6 +367,7 @@ def main():
     ws["A3"] = "WACC"
     ws["B3"] = "=WACC!B11"
     ws["A4"] = "Terminal growth rate"
+    ws["C4"] = "analyst: nominal growth in the cash-flow currency, below long-run GDP"
     ws["A6"] = "Sum of discounted FCFF"
     ws["B6"] = "=SUM(G3:G7)"
     ws["A7"] = "Terminal value"
@@ -388,6 +389,7 @@ def main():
     ws["A14"] = "Value per share"
     ws["B14"] = "=B12/B13"
     ws["A15"] = "Current price"
+    ws["C15"] = "analyst: Euronext Brussels close at the snapshot date"
     ws["A16"] = "Upside / (downside)"
     ws["B16"] = "=B14/B15-1"
     ws["E2"] = "Period"
@@ -409,8 +411,13 @@ def main():
                              "Marginal tax rate", "After-tax cost of debt", "Equity weight",
                              "Debt weight", "WACC"], start=2):
         ws.cell(i, 1, lab)
-    ws["B3"] = "=ERP!B2"
+    ws["B3"] = '=IF(ERP!B3<>"",ERP!B3,IF(ERP!B2<>"",ERP!B2,0))'
     ws["B4"] = "=Beta!B6"
+    ws["C2"] = "analyst: 10Y government yield in the cash-flow currency, snapshot date"
+    ws["C4"] = "analyst: peer beta build on the Beta tab"
+    ws["C6"] = "analyst: YTM of a representative bond at the snapshot date"
+    ws["C9"] = "analyst: market cap / (market cap + gross debt)"
+    ws["C11"] = "formula: weighted cost of capital"
     ws["B5"] = "=B2+B4*B3"
     ws["B7"] = "=Forecasts!B9"
     ws["B8"] = "=B6*(1-B7)"
@@ -427,6 +434,8 @@ def main():
     for i, c in enumerate(["United States", "Eurozone", "Belgium", "Germany", "France",
                            "United Kingdom", "China", "Japan", "Global"], start=2):
         ws.cell(i, 1, c)
+    ws["C3"] = "fill this row for UCB: eurozone ERP, aligned expected return less rf"
+    ws["C2"] = "or fill this row: US ERP, aligned the same way"
 
     # ---------------- Beta ----------------
     ws = wb.create_sheet("Beta")
@@ -436,6 +445,9 @@ def main():
     for i, lab in enumerate(["Raw (levered) beta - peers", "Unlevered beta (avg peers)",
                              "Debt / equity", "Tax rate", "Relevered beta"], start=2):
         ws.cell(i, 1, lab)
+    ws["C2"] = "analyst: mean levered beta of the peers, dated source"
+    ws["C3"] = "analyst: mean unlevered beta of the peers"
+    ws["C4"] = "analyst: peer debt / equity at market values"
     ws["B5"] = "=Forecasts!B9"
     ws["B6"] = "=B3*(1+(1-B5)*B4)"
 
