@@ -369,37 +369,37 @@ def main():
     ws["A4"] = "Terminal growth rate"
     ws["C4"] = "analyst: nominal growth in the cash-flow currency, below long-run GDP"
     ws["A6"] = "Sum of discounted FCFF"
-    ws["B6"] = "=SUM(G3:G7)"
+    ws["B6"] = '=IF($B$3=0,"",SUM(G3:G7))'
     ws["A7"] = "Terminal value"
-    ws["B7"] = "=FCFF!P29*(1+$B$4)/($B$3-$B$4)"
+    ws["B7"] = '=IF(OR($B$3=0,$B$4=""),"",FCFF!P29*(1+$B$4)/($B$3-$B$4))'
     ws["A8"] = "Discounted terminal value"
-    ws["B8"] = "=B7/(1+$B$3)^5"
+    ws["B8"] = '=IF($B$3=0,"",B7/(1+$B$3)^5)'
     ws["A9"] = "Enterprise value"
-    ws["B9"] = "=B6+B8"
+    ws["B9"] = '=IF($B$3=0,"",B6+B8)'
     ws["A10"] = "Less: net debt"
     ws["B10"] = "=('Balance Sheet'!F16+'Balance Sheet'!F17+'Balance Sheet'!F25+'Balance Sheet'!F26)-'Balance Sheet'!F2"
     ws["C10"] = "borrowings + bonds less cash, 31 Dec 2025 (generated; excludes other financial liabilities)"
     ws["A11"] = "Less: minority interest"
     ws["B11"] = "='Balance Sheet'!F34"
     ws["A12"] = "Equity value"
-    ws["B12"] = "=B9-B10-B11"
+    ws["B12"] = '=IF($B$3=0,"",B9-B10-B11)'
     ws["A13"] = "Shares outstanding (millions)"
     ws["B13"] = 190.361362
     ws["C13"] = "194,505,658 shares issued less 4,144,296 own shares held at 31 Dec 2025 (report notes 3.2.3 and 3.25.2)"
     ws["A14"] = "Value per share"
-    ws["B14"] = "=B12/B13"
+    ws["B14"] = '=IF($B$3=0,"",B12/B13)'
     ws["A15"] = "Current price"
     ws["C15"] = "analyst: Euronext Brussels close at the snapshot date"
     ws["A16"] = "Upside / (downside)"
-    ws["B16"] = "=B14/B15-1"
+    ws["B16"] = '=IF(OR($B$3=0,$B$15=""),"",B14/B15-1)'
     ws["E2"] = "Period"
     ws["F2"] = "Discount factor"
     ws["G2"] = "Discounted FCFF"
     for i in range(5):
         r = 3 + i
         ws.cell(r, 5, 0.5 + i)
-        ws.cell(r, 6, f"=1/(1+$B$3)^E{r}")
-        ws.cell(r, 7, f"=FCFF!{L(FC0 + i)}29*F{r}")
+        ws.cell(r, 6, f'=IF($B$3=0,"",1/(1+$B$3)^E{r})')
+        ws.cell(r, 7, f'=IF($B$3=0,"",FCFF!{L(FC0 + i)}29*F{r})')
 
     # ---------------- WACC ----------------
     ws = wb.create_sheet("WACC")
