@@ -84,6 +84,31 @@ def main():
         check(abs(rebuilt - vals["fcff"]) < 0.01,
               f"FCFF rebuild {yr}: {rebuilt:.1f} equals stored {vals['fcff']:.1f}")
 
+    comp = {r[0]: r[1] for r in con.execute(
+        "SELECT concept_id, value FROM assumption WHERE concept_id IN "
+        "('risk_free_rate','erp','beta','cost_of_debt','cost_of_debt_after_tax',"
+        "'equity_weight','debt_weight','wacc','terminal_growth')")}
+    if comp:
+        ke = comp["risk_free_rate"] + comp["beta"] * comp["erp"]
+        wacc_calc = comp["equity_weight"] * ke + comp["debt_weight"] * comp["cost_of_debt_after_tax"]
+        check(abs(wacc_calc - comp["wacc"]) < 1e-5,
+              f"WACC build: ke {ke:.4%} wacc {wacc_calc:.4%} equals stored {comp['wacc']:.4%}")
+        wacc = comp["wacc"]
+        g = comp["terminal_growth"]
+        fcff = [r[0] for r in con.execute(
+            "SELECT value FROM estimate WHERE concept_id='fcff' ORDER BY year")]
+        pv = sum(f / (1 + wacc) ** (i + 0.5) for i, f in enumerate(fcff))
+        tv = fcff[-1] * (1 + g) / (wacc - g)
+        ev = pv + tv / (1 + wacc) ** 5
+        nd = con.execute("SELECT value FROM valuation WHERE metric='net_debt'").fetchone()[0]
+        sh = con.execute("SELECT value FROM fact WHERE fact_id='COST-FY2026-diluted_shares'"
+                         ).fetchone()[0] / 1e6
+        ps = (ev - nd) / sh
+        stored_ps = con.execute("SELECT value FROM valuation WHERE metric='share_value'"
+                                ).fetchone()[0]
+        check(abs(ps - stored_ps) < 0.01,
+              f"DCF recomputes to {ps:.2f} USD per share (stored {stored_ps:.2f})")
+
     orphan_e = con.execute("SELECT COUNT(*) FROM estimate e LEFT JOIN binding b ON "
                            "e.binding_id=b.binding_id WHERE e.binding_id IS NULL OR "
                            "b.binding_id IS NULL").fetchone()[0]

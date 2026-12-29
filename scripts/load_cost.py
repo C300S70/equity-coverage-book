@@ -58,6 +58,10 @@ def main():
     ap.add_argument("--financials", required=True)
     ap.add_argument("--submissions", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--version-no", type=int, default=1)
+    ap.add_argument("--parent-version", default=None)
+    ap.add_argument("--change-log", default=None)
+    ap.add_argument("--prior", action="append", default=[])
     args = ap.parse_args()
     if os.path.exists(args.out):
         os.remove(args.out)
@@ -183,6 +187,30 @@ def main():
         add_b(concept, "assumption", "NWC", f"Q{row}:U{row}", f"A{row}", f"Q{row}",
               "cols Q-U = FY2027E-FY2031E")
 
+    COST_ITEMS = [
+        ("risk_free_rate", "WACC", "B2", "C2", "market", "ratio"),
+        ("erp", "ERP", "B2", "C2", "damodaran", "ratio"),
+        ("beta", "Beta", "B6", "C6", "peer_bottom_up", "ratio"),
+        ("beta_raw", "Beta", "B2", "C2", "peer_bottom_up", "ratio"),
+        ("beta_unlevered", "Beta", "B3", "C3", "peer_bottom_up", "ratio"),
+        ("debt_equity", "Beta", "B4", "C4", "market_value", "ratio"),
+        ("cost_of_equity", "WACC", "B5", "C5", "formula", "ratio"),
+        ("cost_of_debt", "WACC", "B6", "C6", "market", "ratio"),
+        ("cost_of_debt_after_tax", "WACC", "B8", "C8", "formula", "ratio"),
+        ("equity_weight", "WACC", "B9", "C9", "formula", "ratio"),
+        ("debt_weight", "WACC", "B10", "C10", "formula", "ratio"),
+        ("wacc", "WACC", "B11", "C11", "formula", "ratio"),
+        ("terminal_growth", "DCF", "B4", "C4", "analyst", "ratio"),
+        ("price", "DCF", "B15", "C15", "market_close", "currency"),
+    ]
+    DCF_OUT = [("sum_pv_fcff", "B6"), ("terminal_value", "B7"), ("pv_terminal_value", "B8"),
+               ("enterprise_value", "B9"), ("net_debt", "B10"), ("equity_value", "B12"),
+               ("share_value", "B14"), ("upside", "B16")]
+    for concept, sheet, cell, ncell, basis, unit in COST_ITEMS:
+        add_b(concept, "assumption", sheet, cell, "A" + cell[1:], cell, None)
+    for metric, cell in DCF_OUT:
+        add_b(metric, "output", "DCF", cell, "A" + cell[1:], cell, None)
+
     bid_map = {}
     for i, (concept, role, sheet, cell, label, formula, axis) in enumerate(bindings, 1):
         bid = f"B-{i:03d}"
@@ -212,6 +240,14 @@ def main():
             assumptions.append((concept, float(v), yr, "ratio", "historical_median",
                                 "generated default: median FY2017-FY2026; overwrite",
                                 bid_map.get((concept, "assumption", "NWC"))))
+    for concept, sheet, cell, ncell, basis, unit in COST_ITEMS:
+        v = val(sheet, cell)
+        if v is None or isinstance(v, str):
+            continue
+        note = val(sheet, ncell)
+        assumptions.append((concept, float(v), None, unit, basis,
+                            None if note is None else str(note),
+                            bid_map.get((concept, "assumption", sheet))))
     for i, (concept, v, yr, unit, basis, note, b) in enumerate(assumptions, 1):
         con.execute("INSERT INTO assumption(assumption_id,model_id,scenario_id,concept_id,value,"
                     "unit,basis,from_year,to_year,source_note,binding_id) "
@@ -238,6 +274,27 @@ def main():
                     "unit,formula,binding_id) VALUES (?,?,?,?,?,?,?,?,?)",
                     (f"E-{i:04d}", MODEL, SCENARIO, concept, yr, v, None, f, b))
 
+    for i, row in enumerate(range(9, 14), 1):
+        name = val("Beta", f"A{row}")
+        if not name:
+            continue
+        con.execute("INSERT INTO peer(peer_id,model_id,name,ticker,beta_levered,tax_rate,"
+                    "total_debt,market_cap,debt_equity,beta_unlevered,as_of_date,source) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (f"COST-2026-P{i}", MODEL, str(name), str(val("Beta", f"B{row}")),
+                     float(val("Beta", f"C{row}")), float(val("Beta", f"E{row}")), None, None,
+                     float(val("Beta", f"D{row}")), float(val("Beta", f"F{row}")), None,
+                     str(val("Beta", f"G{row}"))))
+
+    for i, (metric, cell) in enumerate(DCF_OUT, 1):
+        v = val("DCF", cell)
+        if v is None or isinstance(v, str):
+            continue
+        con.execute("INSERT INTO valuation(valuation_id,model_id,scenario_id,method,metric,value,"
+                    "currency,weight,formula,binding_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (f"V-{i:04d}", MODEL, SCENARIO, "dcf", metric, float(v), "USD", None,
+                     frm("DCF", cell), bid_map.get((metric, "output", "DCF"))))
+
     def collect(sql):
         return [str(r[0]) for r in con.execute(sql).fetchall()]
 
@@ -247,11 +304,25 @@ def main():
     bh = sha256_text("\n".join(collect(
         "SELECT binding_id||'|'||sheet||'|'||cell FROM binding ORDER BY binding_id")))
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
-                "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                ("COST-2026-v1", MODEL, 1, now, "Generated by the book tool", None, None,
-                 fh, ah, bh))
+    if args.version_no == 1:
+        con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                    "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    ("COST-2026-v1", MODEL, 1, now, "Generated by the book tool", None, None,
+                     fh, ah, bh))
+    else:
+        for p in args.prior:
+            vid, vno, cat, pf, pa, pb = p.split("|")
+            con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                        "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (vid, MODEL, int(vno), cat, "Generated by the book tool", None, None,
+                         pf, pa, pb))
+        con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                    "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (f"COST-2026-v{args.version_no}", MODEL, args.version_no, now, "Gregoire Defawe",
+                     args.parent_version, args.change_log, fh, ah, bh))
     con.commit()
     for t in ["concept", "issuer", "filing", "fact", "model", "scenario", "binding",
               "assumption", "estimate", "version"]:
