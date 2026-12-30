@@ -2,7 +2,7 @@
 
 The book object: a concept-level data model that turns a firm's existing valuation workbooks into a queryable, replayable system.
 
-Status: schema v0.3, 29 December 2026. Instantiated on two gold-set models, one generated model and one course model (kept private): NVIDIA, 15-sheet hand-built workbook (versions 1 and 2); SPCX, 31-sheet scenario/SOTP workbook over a CapitalIQ export (heterogeneity test 1); UBTech, 19-sheet CNY coursework model over a CapitalIQ export (heterogeneity test 2); Costco, 12-sheet generated model built from SEC XBRL (first end-to-end run).
+Status: schema v0.3, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (course model kept private), Costco and UCB (first ESEF/IFRS model, five versions).
 
 ## What is in this repository
 
@@ -12,6 +12,8 @@ Status: schema v0.3, 29 December 2026. Instantiated on two gold-set models, one 
   - Model and judgment: `model`, `scenario`, `binding`, `assumption`, `estimate`, `valuation`, `peer`, `sotp_component`, `consensus`, `decision`, `catalyst`
   - Trust and queries: `version`, `exposure`
 - `scripts/extract_cost.py`, `scripts/build_cost_model.py`: SEC companyfacts to XBRL facts, then the generated Costco workbook.
+- `scripts/extract_esef.py`, `scripts/build_ucb_model.py`: ESEF iXBRL package to facts, then the generated UCB workbook (IFRS, 5-year grid).
+- `scripts/esef_probe.py`: tag probe run on an ESEF package before building anything from it. Prints the report size, the ix:nonFraction count (dimensionless vs dimensioned), the monetary unit of the reporting currency, which of the five primary statements carry anchor tags (equity statement through dimensioned facts), and whether D&A is tagged or only displayed in the cash-flow note. One package is worth probing before it is trusted: the same filing year can be published twice on a filing aggregator and only one of the two files carries tags.
 - `scripts/load_nvda.py`, `scripts/load_spcx.py`, `scripts/load_ubtech.py`, `scripts/load_cost.py`: load one workbook into the schema.
 - `scripts/verify_nvda.py`, `scripts/verify_spcx.py`, `scripts/verify_ubtech.py`, `scripts/verify_cost.py`: check a load: facts against the workbook cells, the invariants, the WACC build, the deterministic DCF recalculation, the file hash.
 
