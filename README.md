@@ -2,7 +2,7 @@
 
 The book object: a concept-level data model that turns a firm's existing valuation workbooks into a queryable, replayable system.
 
-Status: schema v0.4, 30 December 2026. Reference set complete at ten names: NVIDIA, SPCX, Costco (US) and UCB, Solvay, ArcelorMittal, Proximus, Thales (ESEF) plus Delta Air Lines and JPMorgan, three model families in one database (free cash flow to the firm, vendor export with sum of the parts, equity-side excess return). A second, institutional model of Delta (driver tree from the 10-K operating statistics, scenarios, reverse DCF, street consensus, roll to FY2026E) sits beside the generated one.
+Status: schema v0.4, 30 December 2026. Reference set complete at ten names: NVIDIA, SPCX, Costco (US) and UCB, Solvay, ArcelorMittal, Proximus, Thales (ESEF) plus Delta Air Lines and JPMorgan, three model families in one database (free cash flow to the firm, vendor export with sum of the parts, equity-side excess return). Delta carries two versions in the same model: version 1 the generated template, version 2 the institutional driver-tree model (operating statistics from the 10-Ks, scenarios, reverse DCF, street consensus, roll to FY2026E), the first model loaded as a new version from a different workbook structure.
 
 ## What is in this repository
 
@@ -12,7 +12,7 @@ Status: schema v0.4, 30 December 2026. Reference set complete at ten names: NVID
   - Model and judgment: `model`, `scenario`, `binding`, `assumption`, `estimate`, `valuation`, `peer`, `sotp_component`, `consensus`, `decision`, `catalyst`
   - Trust and queries: `version`, `exposure`
 - `scripts/extract_cost.py`, `scripts/build_cost_model.py`: SEC companyfacts to XBRL facts, then the generated Costco workbook.
-- `scripts/extract_dal.py`, `scripts/build_dal_model.py`, `scripts/load_dal.py`, `scripts/verify_dal.py`: Delta Air Lines, first airline. `scripts/build_dal_model_v2.py` is the institutional reference model (operating statistics from the 10-Ks, driver build, scenarios, reverse DCF, multiples, free street consensus, roll to FY2026E from nine months reported plus a quarter stub).
+- `scripts/extract_dal.py`, `scripts/build_dal_model.py`, `scripts/load_dal.py`, `scripts/verify_dal.py`: Delta Air Lines, first airline, version 1 (generated template). `scripts/build_dal_model_v2.py` builds the institutional reference model (operating statistics from the 10-Ks, driver build, scenarios, reverse DCF, multiples, free street consensus, roll to FY2026E from nine months reported plus a quarter stub); `scripts/load_dal_v2.py` and `scripts/verify_dal_v2.py` load it as version 2 of DAL-2025 with a change_log (v1 facts and version row kept, 45 operating-statistics facts from the 10-K and 28 nine-month and Q3 facts from the 10-Q XBRL added).
 - `scripts/extract_jpm.py`, `scripts/build_jpm_model.py`, `scripts/load_jpm.py`, `scripts/verify_jpm.py`: JPMorgan, first bank and first equity-side model (no enterprise value, no WACC; excess return over book value; published net interest income rate sensitivity).
 - `scripts/esef_spec_mt.py`, `scripts/esef_spec_prox.py`, `scripts/esef_spec_ho.py` and their builders, loaders and verifiers: ArcelorMittal, Proximus, Thales (tag maps for a filer, never a forked extractor).
 - `scripts/extract_esef.py`, `scripts/build_ucb_model.py`: ESEF iXBRL package to facts, then the generated UCB workbook (IFRS, 5-year grid). `--spec <filer>` selects a filer tag map (`scripts/esef_spec_<filer>.py`), so a second issuer does not fork the extractor.

@@ -31,9 +31,9 @@ OPS = {
 }
 # passenger revenue by year: reported totals; cargo and other revenue by year from the same filings
 REV = {
-    "pax": [None, 41862, 48980, 50894, 51768],
-    "cargo": [None, 1048, 929, 822, 900],
-    "other": [None, 7672, 8416, 9927, 10696],
+    "pax": [22519, 40218, 48909, 50894, 51768],
+    "cargo": [1032, 1050, 723, 822, 900],
+    "other": [6348, 9314, 8416, 9927, 10696],
 }
 SCEN = {
     "bear": dict(asm=0.0, lf=0.81, yld=0.00, fuel=3.00, casmex=0.035, prob=0.25),
@@ -72,7 +72,8 @@ def main():
         "Sheets: Operating Stats (capacity, traffic, yield, unit cost, fuel), Revenue (segments),",
         "Costs (fuel, labour, D&A, other), P&L (consolidated), Balance Sheet (debt and leases),",
         "Forecasts (drivers), Build (driver-driven forecast to free cash flow), Scenarios,",
-        "DCF (value and reverse DCF), Multiples, Peers.",
+        "DCF (value and reverse DCF), Multiples, Consensus (free street proxy), Roll 2026",
+        "(nine months reported plus a Q4 stub, rebased DCF), Peers.",
         "",
         "Sources: 10-K FY2021 to FY2025 operating statistics tables (Item 7 MD&A) and the XBRL",
         "company facts for the statements. Market inputs frozen on the 29 December 2026 snapshot.",
@@ -347,6 +348,7 @@ def main():
     ws["A2"] = "WACC"; ws["B2"] = 0.0774
     ws["C2"] = "no change from v1: beta 0.836, CoE 8.57 pct, kd 6.0 pct, equity weight 79.4 pct"
     ws["A3"] = "Terminal growth"; ws["B3"] = 0.02
+    ws["C3"] = "discounting end-of-year, exponents 1 to 5 (the v1 template and the generated models discount mid-year)"
     ws["A5"] = "Year"; ws["B5"] = "FCFF"; ws["C5"] = "Discount factor"; ws["D5"] = "PV"
     for i in range(5):
         r = 6 + i
@@ -408,7 +410,8 @@ def main():
     ws = wb.create_sheet("Roll 2026")
     ws["A1"] = "Roll to FY2026E: nine months reported plus a fourth-quarter stub"
     ws["A1"].font = bold
-    ws["A2"] = "Source: 10-Q XBRL facts (9M 2026 and 9M 2025), FY2025 10-K; stub grown at the Q3 year-over-year rate"
+    ws["A2"] = ("Source: 10-Q XBRL facts (9M 2026 and 9M 2025), FY2025 10-K; stub grown at the "
+                "Q3 year-over-year rate; discounting end-of-year, exponents 1 to 5, as in the DCF sheet")
     data = [
         (4, "Total operating revenue", 63364, 47361, 55797, 16003, 16673, 20186),
         (5, "Aircraft fuel", 9819, 7439, 11202, 2380, 2570, 4351),
@@ -528,12 +531,11 @@ def main():
     for r, lab, v in rows_c:
         ws.cell(r, 1, lab)
         ws.cell(r, 2, v)
-    ws["A29"] = ("Read: the street is 13 pct above our 2026 revenue base and 20 pct above our "
-                 "DCF value. The gap is not a valuation dispute, it is a forecast dispute: the "
-                 "nine months already reported (USD 55.8bn of revenue) sit closer to the street "
-                 "than to our capacity-driven base, which was rolled from FY2025 before FY2026 "
-                 "volume was known. The model has to be rolled to FY2026E (nine months actual "
-                 "plus a fourth-quarter stub) before it can argue with the street.")
+    ws["A29"] = ("Read: the FY2025-anchored driver tree sits 13 pct below the street on 2026 "
+                 "revenue and 20 pct below its price target. The gap is a forecast gap, not a "
+                 "valuation dispute: nine months of 2026 are already reported. Roll 2026 rebases "
+                 "the model on those nine months plus a fourth-quarter stub and lands within "
+                 "0.3 pct of street revenue; the remaining disagreement is the margin.")
     order_extra = []
 
     # ---------------- Peers ----------------
