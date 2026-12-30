@@ -403,6 +403,99 @@ def main():
     ws["A26"] = "Upside to the price target"; ws["B26"] = "=B25/B2-1"
 
 
+
+    # ---------------- Roll to FY2026E (nine months actual plus a fourth-quarter stub) ----------------
+    ws = wb.create_sheet("Roll 2026")
+    ws["A1"] = "Roll to FY2026E: nine months reported plus a fourth-quarter stub"
+    ws["A1"].font = bold
+    ws["A2"] = "Source: 10-Q XBRL facts (9M 2026 and 9M 2025), FY2025 10-K; stub grown at the Q3 year-over-year rate"
+    data = [
+        (4, "Total operating revenue", 63364, 47361, 55797, 16003, 16673, 20186),
+        (5, "Aircraft fuel", 9819, 7439, 11202, 2380, 2570, 4351),
+        (6, "Salaries and related costs", 17520, 12928, 14124, 4592, 4443, 4822),
+        (7, "Depreciation and amortization", 2443, 1823, 1964, 620, 614, 673),
+        (8, "Total operating expenses", 57542, 43006, 51978, 14536, 14989, 18732),
+    ]
+    ws.cell(3, 1, "Line (USD m)").font = bold
+    for j, h in enumerate(["FY2025", "9M 2025", "9M 2026", "Q4 2025", "Q3 2025", "Q3 2026",
+                           "Q3 y/y", "Q4 2026E stub", "FY2026E"], start=2):
+        ws.cell(3, j, h)
+    for r, lab, fy25, m9_25, m9_26, q4_25, q3_25, q3_26 in data:
+        ws.cell(r, 1, lab)
+        for j, v in enumerate([fy25, m9_25, m9_26, q4_25, q3_25, q3_26], start=2):
+            ws.cell(r, j, v)
+        ws.cell(r, 8, f"=G{r}/F{r}-1")
+        ws.cell(r, 9, f"=E{r}*(1+H{r})")
+        ws.cell(r, 10, f"=D{r}+I{r}")
+    ws.cell(10, 1, "Operating income").font = bold
+    ws.cell(11, 1, "Net income").font = bold
+    ws.cell(12, 1, "Diluted EPS (USD)").font = bold
+    ws.cell(13, 1, "EBIT margin").font = bold
+    for j, v in zip(range(2, 8), [5822, 4355, 3819, 1467, 1684, 1454]):
+        ws.cell(10, j, v)
+    for j, v in zip(range(2, 8), [5005, 3786, 2070, 1219, 1417, 756]):
+        ws.cell(11, j, v)
+    ws.cell(10, 8, "=G10/F10-1")
+    ws.cell(11, 8, "=G11/F11-1")
+    ws.cell(10, 9, "=E10*(1+H10)")
+    ws.cell(11, 9, "=E11*(1+H11)")
+    ws.cell(10, 10, "=D10+I10")
+    ws.cell(11, 10, "=D11+I11")
+    ws.cell(12, 10, "=J11/DCF!B18")
+    ws.cell(13, 10, "=J10/J4")
+    ws.cell(15, 1, "Comparison with the street (free proxy, 30 Dec 2026)").font = bold
+    ws.cell(16, 1, "Street consensus revenue FY2026E"); ws.cell(16, 2, 75410)
+    ws.cell(17, 1, "Our FY2026E revenue (9M actual plus stub)"); ws.cell(17, 2, "=J4")
+    ws.cell(18, 1, "Gap"); ws.cell(18, 2, "=B17/B16-1")
+    ws.cell(19, 1, "Street consensus EPS FY2026E (adjusted)"); ws.cell(19, 2, 5.32)
+    ws.cell(20, 1, "Our FY2026E EPS (GAAP)"); ws.cell(20, 2, "=J12")
+    ws.cell(21, 1, "Street price target (average)"); ws.cell(21, 2, 101.90)
+    ws.cell(23, 1, "Rebased forecast from FY2026E (five years, then terminal)").font = bold
+    ws.cell(24, 1, "Driver"); ws.cell(24, 2, "Value"); ws.cell(24, 3, "Note")
+    rebased = [(25, "Revenue growth", 0.03, "analyst: nominal GDP"),
+               (26, "EBIT margin", "=J13", "held at the FY2026E level"),
+               (27, "D&A % of revenue", 0.035, "FY2026E level"),
+               (28, "Capex (USD m)", 5000, "analyst: fleet plan"),
+               (29, "Tax rate", 0.22, "median 5Y"),
+               (30, "NWC % of revenue", "='Balance Sheet'!F21", "negative, the float of the loyalty programme"),
+               (31, "WACC", "=DCF!B2", "unchanged"),
+               (32, "Terminal growth", 0.02, "unchanged")]
+    for r, lab, v, note in rebased:
+        ws.cell(r, 1, lab)
+        ws.cell(r, 2, v)
+        ws.cell(r, 3, note)
+    ws.cell(34, 1, "Year"); ws.cell(34, 2, "Revenue"); ws.cell(34, 3, "EBIT"); ws.cell(34, 4, "NOPAT")
+    ws.cell(34, 5, "D&A"); ws.cell(34, 6, "Capex"); ws.cell(34, 7, "Change in NWC"); ws.cell(34, 8, "FCFF")
+    ws.cell(34, 9, "Discount factor"); ws.cell(34, 10, "PV")
+    for k in range(5):
+        r = 35 + k
+        cl = L(2)
+        ws.cell(r, 1, 2027 + k)
+        if k == 0:
+            ws.cell(r, 2, "=$J$4*(1+$B$25)")
+        else:
+            ws.cell(r, 2, f"=B{r-1}*(1+$B$25)")
+        ws.cell(r, 3, f"=B{r}*$B$26")
+        ws.cell(r, 4, f"=C{r}*(1-$B$29)")
+        ws.cell(r, 5, f"=B{r}*$B$27")
+        ws.cell(r, 6, "=$B$28")
+        prev = "=$J$4*$B$30" if k == 0 else f"=B{r-1}*$B$30"
+        ws.cell(r, 7, f"=B{r}*$B$30-({'$J$4*$B$30' if k == 0 else f'B{r-1}*$B$30'})")
+        ws.cell(r, 8, f"=D{r}+E{r}-F{r}-G{r}")
+        ws.cell(r, 9, f"=1/(1+$B$31)^{k + 1}")
+        ws.cell(r, 10, f"=H{r}*I{r}")
+    ws.cell(41, 1, "Sum of discounted FCFF").font = bold; ws.cell(41, 2, "=SUM(J35:J39)")
+    ws.cell(42, 1, "Terminal value"); ws.cell(42, 2, "=H39*(1+B32)/(B31-B32)")
+    ws.cell(43, 1, "Discounted terminal value"); ws.cell(43, 2, "=B42/(1+B31)^5")
+    ws.cell(44, 1, "Enterprise value"); ws.cell(44, 2, "=B41+B43")
+    ws.cell(45, 1, "Net debt (FY2025 balance sheet)"); ws.cell(45, 2, "='Balance Sheet'!F17")
+    ws.cell(46, 1, "Equity value"); ws.cell(46, 2, "=B44-B45")
+    ws.cell(47, 1, "Value per share (rebased, USD)"); ws.cell(47, 2, "=B46/DCF!B18")
+    ws.cell(48, 1, "Price"); ws.cell(48, 2, "=DCF!B20")
+    ws.cell(49, 1, "Upside / (downside)"); ws.cell(49, 2, "=B47/B48-1")
+    ws.cell(51, 1, "Reverse: implied terminal growth at the price (rebased FCFF)")
+    ws.cell(51, 2, "=(((B48*DCF!B18+B45)-B41)*(1+B31)^5*B31-H39)/(((B48*DCF!B18+B45)-B41)*(1+B31)^5+H39)")
+
     # ---------------- Consensus (free proxy) ----------------
     ws = wb.create_sheet("Consensus")
     ws["A1"] = "Consensus and expectations (free proxy, not a paid estimates feed)"
@@ -455,7 +548,7 @@ def main():
         ws.cell(i, 2, tick)
 
     order = ["Read me", "Operating Stats", "Revenue", "Costs", "P&L", "Balance Sheet",
-             "Forecasts", "Build", "Scenarios", "DCF", "Multiples", "Consensus", "Peers"]
+             "Forecasts", "Build", "Scenarios", "DCF", "Multiples", "Consensus", "Roll 2026", "Peers"]
     wb._sheets = [wb[n] for n in order]
     wb.save(OUT)
     print("saved", OUT)
