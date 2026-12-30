@@ -142,9 +142,22 @@ def normalize_name(nm):
     return pref.lower() + ":" + local
 
 
-TAG_TO_CONCEPT = {normalize_name(tag): c for c, (tag, _, _) in SPEC.items()}
-# the filer switched tags between years: accept every tag observed for a concept
-TAG_TO_CONCEPT[normalize_name("ifrs-full:PropertyPlantAndEquipment")] = "ppe"
+def load_spec(name):
+    """Return (SPEC, TAG_TO_CONCEPT). The default spec is the UCB one; a filer
+    with a different statement layout lives in scripts/esef_spec_<name>.py."""
+    if name == "ucb":
+        spec = SPEC
+    else:
+        mod = __import__(f"esef_spec_{name}")
+        spec = mod.SPEC
+    t2c = {normalize_name(tag): c for c, (tag, _, _) in spec.items()}
+    # the filer switched tags between years: accept every tag observed for a concept
+    t2c[normalize_name("ifrs-full:PropertyPlantAndEquipment")] = "ppe"
+    if name != "ucb":
+        t2c = {normalize_name(tag): c for c, (tag, _, _) in spec.items()}
+        for old, new in getattr(mod, "TAG_ALIASES", {}).items():
+            t2c[normalize_name(old)] = new
+    return spec, t2c
 
 
 def parse_num(text, scale, sign, fmt):
@@ -166,8 +179,10 @@ def parse_num(text, scale, sign, fmt):
     return v
 
 
-def parse_package(path):
+def parse_package(path, spec=None, tag_to_concept=None):
     """Return {(concept, year, period_type): value} and diagnostics."""
+    spec = spec or SPEC
+    tag_to_concept = tag_to_concept or TAG_TO_CONCEPT
     contexts, units = {}, {}
     facts = defaultdict(set)
     raw = []
@@ -203,7 +218,7 @@ def parse_package(path):
             el.clear()
         elif tag == "{%s}nonFraction" % IX:
             nm = el.get("name") or ""
-            concept = TAG_TO_CONCEPT.get(normalize_name(nm))
+            concept = tag_to_concept.get(normalize_name(nm))
             if concept is not None:
                 v = parse_num("".join(el.itertext()), el.get("scale"), el.get("sign"),
                               el.get("format"))
@@ -265,11 +280,16 @@ def main():
     ap.add_argument("--lei", default="2138008J191VLSGY5A09")
     ap.add_argument("--currency", default="EUR")
     ap.add_argument("--years", default="2021-2025")
+    ap.add_argument("--spec", default="ucb", help="filer spec: ucb (default) or a "
+                    "scripts/esef_spec_<name>.py module")
+    ap.add_argument("--dna-locator", default=None,
+                    help="locator text stored on the manual D&A facts passed with --dna-manual")
     ap.add_argument("--dna-manual", action="append", default=[],
                     help="YEAR=VALUE (EUR millions) for a year whose D&A row is not "
                          "parseable (div layout); the locator must be checked by hand")
     a = ap.parse_args()
 
+    filer_spec, tag_to_concept = load_spec(a.spec)
     y0, y1 = (int(x) for x in a.years.split("-"))
     years = [f"FY{y}" for y in range(y0, y1 + 1)]
     out = {"company": a.company, "lei": a.lei, "currency": a.currency,
@@ -282,7 +302,7 @@ def main():
     for spec in a.package:
         fy, path = spec.split(":", 1)
         fy = int(fy)
-        clean, tags, conflicts, dna_rows = parse_package(path)
+        clean, tags, conflicts, dna_rows = parse_package(path, filer_spec, tag_to_concept)
         out["packages"].append({"fiscal_year": fy, "path": path,
                                 "facts": len(clean),
                                 "conflicts": len(conflicts),
@@ -318,7 +338,8 @@ def main():
             origin[key] = 2022  # read in the FY2022 package (comparative column)
             out["manual_facts"]["FY%d-dna" % yri] = {
                 "value": float(val) * 1e6, "method": "manual", "package": None,
-                "locator": "cash flow note, row 'Depreciation and amortization' (div layout, "
+                "locator": a.dna_locator or
+                           "cash flow note, row 'Depreciation and amortization' (div layout, "
                            "not a table); tied to the Adjusted EBITDA reconciliation",
             }
 
@@ -326,7 +347,7 @@ def main():
         fy = f"FY{y}"
         rec = {"fy_start": f"{y}-01-01", "fy_end": f"{y}-12-31",
                "income_statement": {}, "balance_sheet": {}, "cash_flow": {}}
-        for concept, (tag, section, flow) in SPEC.items():
+        for concept, (tag, section, flow) in filer_spec.items():
             pt = "duration" if flow else "instant"
             hit = merged.get((concept, y, pt))
             if hit:
@@ -355,7 +376,7 @@ def main():
               "assets", r["balance_sheet"].get("total_assets"),
               "equity", r["balance_sheet"].get("equity"),
               "cfo", r["cash_flow"].get("cfo"))
-        missing = [c for c, (_, s, f) in SPEC.items()
+        missing = [c for c, (_, s, f) in filer_spec.items()
                    if c not in r["income_statement"] and c not in r["balance_sheet"]
                    and c not in r["cash_flow"]]
         if missing:

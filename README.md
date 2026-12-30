@@ -2,7 +2,7 @@
 
 The book object: a concept-level data model that turns a firm's existing valuation workbooks into a queryable, replayable system.
 
-Status: schema v0.3, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (course model kept private), Costco and UCB (first ESEF/IFRS model, five versions).
+Status: schema v0.3, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (course model kept private), Costco, UCB (first ESEF/IFRS model, five versions) and Solvay (second ESEF model, three-year history).
 
 ## What is in this repository
 
@@ -12,7 +12,8 @@ Status: schema v0.3, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (cou
   - Model and judgment: `model`, `scenario`, `binding`, `assumption`, `estimate`, `valuation`, `peer`, `sotp_component`, `consensus`, `decision`, `catalyst`
   - Trust and queries: `version`, `exposure`
 - `scripts/extract_cost.py`, `scripts/build_cost_model.py`: SEC companyfacts to XBRL facts, then the generated Costco workbook.
-- `scripts/extract_esef.py`, `scripts/build_ucb_model.py`: ESEF iXBRL package to facts, then the generated UCB workbook (IFRS, 5-year grid).
+- `scripts/extract_esef.py`, `scripts/build_ucb_model.py`: ESEF iXBRL package to facts, then the generated UCB workbook (IFRS, 5-year grid). `--spec <filer>` selects a filer tag map (`scripts/esef_spec_<filer>.py`), so a second issuer does not fork the extractor.
+- `scripts/esef_spec_sol.py`, `scripts/build_sol_model.py`, `scripts/load_sol.py`, `scripts/verify_sol.py`: Solvay, second ESEF name. Same structure, three-year history (FY2023-FY2025; the Syensqo demerger leaves the earlier perimeter unusable), D&A split out of the tagged combined D&A-and-impairment line into a manual fact from the note.
 - `scripts/esef_probe.py`: tag probe run on an ESEF package before building anything from it. Prints the report size, the ix:nonFraction count (dimensionless vs dimensioned), the monetary unit of the reporting currency, which of the five primary statements carry anchor tags (equity statement through dimensioned facts), and whether D&A is tagged or only displayed in the cash-flow note. One package is worth probing before it is trusted: the same filing year can be published twice on a filing aggregator and only one of the two files carries tags.
 - `scripts/load_nvda.py`, `scripts/load_spcx.py`, `scripts/load_ubtech.py`, `scripts/load_cost.py`: load one workbook into the schema.
 - `scripts/verify_nvda.py`, `scripts/verify_spcx.py`, `scripts/verify_ubtech.py`, `scripts/verify_cost.py`: check a load: facts against the workbook cells, the invariants, the WACC build, the deterministic DCF recalculation, the file hash.
