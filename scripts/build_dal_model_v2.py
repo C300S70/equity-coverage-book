@@ -402,6 +402,47 @@ def main():
     ws["A25"] = "Price target (average of the two)"; ws["B25"] = "=AVERAGE(B23,B24)"
     ws["A26"] = "Upside to the price target"; ws["B26"] = "=B25/B2-1"
 
+
+    # ---------------- Consensus (free proxy) ----------------
+    ws = wb.create_sheet("Consensus")
+    ws["A1"] = "Consensus and expectations (free proxy, not a paid estimates feed)"
+    ws["A1"].font = bold
+    ws["A2"] = "Source: stockanalysis.com/stocks/dal/forecast, read 30 Dec 2026; 25 analysts rated"
+    ws["A3"] = "Note: the street EPS figures are non-GAAP adjusted, the model is GAAP"
+    rows_c = [
+        (5, "Street consensus revenue FY2026E (USD m)", 75410),
+        (6, "Street consensus revenue FY2027E (USD m)", 77380),
+        (7, "Street consensus revenue growth FY2027E", "=B6/B5-1"),
+        (8, "Street consensus EPS FY2026E (USD, adjusted)", 5.32),
+        (9, "Street consensus EPS FY2027E (USD, adjusted)", 7.50),
+        (10, "Street price target, average (USD)", 101.90),
+        (11, "Street price target, median (USD)", 104.30),
+        (12, "Street price target, high (USD)", 125.0),
+        (13, "Street price target, low (USD)", 53.0),
+        (14, "Analysts contributing", 25),
+        (16, "Facts already reported: 9M 2026 revenue (USD m)", 55797),
+        (17, "Facts already reported: 9M 2026 operating income (USD m)", 3819),
+        (18, "Facts already reported: 9M 2026 net income (USD m)", 2070),
+        (20, "Our base case revenue FY2026E (USD m)", "='Build'!L8"),
+        (21, "Our base case EBIT FY2026E (USD m)", "='Build'!L12"),
+        (22, "Our base case EPS FY2026E (USD)", "=('Build'!L12*(1-'P&L'!I9))/DCF!B18"),
+        (24, "Gap: street revenue less our base 2026E", "=B5-B20"),
+        (25, "Gap: street revenue growth 2026 vs our capacity-led 2026E",
+         "=B5/'P&L'!F2-1-('Build'!L8/'P&L'!F2-1)"),
+        (26, "Gap: street price target less our DCF value", "=B10-DCF!B19"),
+        (27, "Gap: street price target less our multiple cross-check", "=B10-Multiples!B24"),
+    ]
+    for r, lab, v in rows_c:
+        ws.cell(r, 1, lab)
+        ws.cell(r, 2, v)
+    ws["A29"] = ("Read: the street is 13 pct above our 2026 revenue base and 20 pct above our "
+                 "DCF value. The gap is not a valuation dispute, it is a forecast dispute: the "
+                 "nine months already reported (USD 55.8bn of revenue) sit closer to the street "
+                 "than to our capacity-driven base, which was rolled from FY2025 before FY2026 "
+                 "volume was known. The model has to be rolled to FY2026E (nine months actual "
+                 "plus a fourth-quarter stub) before it can argue with the street.")
+    order_extra = []
+
     # ---------------- Peers ----------------
     ws = wb.create_sheet("Peers")
     ws["A1"] = "Peer"; ws["A1"].font = bold
@@ -414,7 +455,7 @@ def main():
         ws.cell(i, 2, tick)
 
     order = ["Read me", "Operating Stats", "Revenue", "Costs", "P&L", "Balance Sheet",
-             "Forecasts", "Build", "Scenarios", "DCF", "Multiples", "Peers"]
+             "Forecasts", "Build", "Scenarios", "DCF", "Multiples", "Consensus", "Peers"]
     wb._sheets = [wb[n] for n in order]
     wb.save(OUT)
     print("saved", OUT)
