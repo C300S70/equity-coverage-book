@@ -401,7 +401,7 @@ def main():
     qs.put(ws, f"B{r}", "Discount factor", "ratio")
     for i in range(5):
         c = FC[i]
-        qs.put(ws, f"{c}{r}", f"=1/(1+DCF!$C$8)^({i}+1)", "ratio", qs.FACTOR, italic=True)
+        qs.put(ws, f"{c}{r}", f"=1/(1+DCF!$C$8)^({i}+0.5)", "ratio", qs.FACTOR, italic=True)
     r += 1
     pv_fc = r
     qs.put(ws, f"B{r}", "Present value of excess return", "text")
@@ -486,7 +486,19 @@ def main():
          f"*{cap['cost_of_equity']}-{ex5})/(({cap['price']}-{cap['book_value_per_share']}-C{sum_pv})"
          f"*(1+{cap['cost_of_equity']})^5+{ex5})", qs.PCT2)
     r += 1
-    qs.source(ws, r, 13, "Source: company filings, Quatremille estimates. Excess-return model over book value.")
+    qs.section(ws, r, 2, 13, "Convention sensitivity (the same forecast discounted two ways)"); r += 1
+    qs.put(ws, f"B{r}", "Value per share, mid-year convention (book convention)", "text")
+    qs.put(ws, f"C{r}", f"={out['share_value']}", "formula", qs.PRICE); r += 1
+    eoy_terms = "+".join(f"Build!{FC[i]}{ex_fc}/(1+{cap['cost_of_equity']})^{i+1}" for i in range(5))
+    qs.put(ws, f"B{r}", "Value per share, end-of-year convention (sensitivity)", "text")
+    qs.put(ws, f"C{r}", f"={cap['book_value_per_share']}+({eoy_terms})"
+                         f"+C{tv}/(1+{cap['cost_of_equity']})^5", "formula", qs.PRICE)
+    eoy_cell = f"C{r}"
+    addb("share_value_eoy", "output", "DCF", eoy_cell, "Value per share, end-of-year convention",
+         eoy_cell)
+    r += 1
+    qs.source(ws, r, 13, "Source: company filings, Quatremille estimates. Excess-return model over book "
+                          "value; mid-year discounting (book convention), end-of-year value shown as a sensitivity.")
     qs.finish(ws, 13, r)
     DCF = {k: f"DCF!{v}" for k, v in cap.items()}
     DCFX = {k: f"DCF!{v}" for k, v in cap.items()}
@@ -549,7 +561,7 @@ def main():
                         if i == 0 else
                         f"=({FC[i]}{rb['roe']}-{DCFX['cost_of_equity']})*{FC[i-1]}{rb['bvps']}"), qs.PRICE)
         srow("pv", "Present value of excess return",
-             lambda i: f"={FC[i]}{rb['ex']}/(1+{DCFX['cost_of_equity']})^({i}+1)", qs.PRICE)
+             lambda i: f"={FC[i]}{rb['ex']}/(1+{DCFX['cost_of_equity']})^({i}+0.5)", qs.PRICE)
         qs.put(ws, f"B{r}", "Sum of present values", "text")
         qs.put(ws, f"C{r}", f"=SUM({FC[0]}{rb['pv']}:{FC[-1]}{rb['pv']})", "formula", qs.PRICE); r += 1
         qs.put(ws, f"B{r}", "Terminal value", "text")
@@ -726,6 +738,9 @@ def main():
     manifest["valuations"].append(dict(scenario="base", method="multiples", metric="price_target",
                                        value=float(cv("Multiples", pt_cell)), sheet="Multiples",
                                        cell=pt_cell, binding_key=("price_target", "output", "Multiples")))
+    manifest["valuations"].append(dict(scenario="base", method="excess_return",
+                                       metric="share_value_eoy", value=float(cv("DCF", eoy_cell)),
+                                       sheet="DCF", cell=eoy_cell, binding_key=("share_value_eoy", "output", "DCF")))
     manifest["valuations"].append(dict(scenario="base", method="synthesis",
                                        metric="weighted_share_value",
                                        value=float(cv("Scenarios", f"C{wv_row}")), sheet="Scenarios",
@@ -748,6 +763,8 @@ def main():
              unit_type="ratio", sign_convention=None),
         dict(concept_id="implied_growth", label="Implied terminal growth at the price",
              domain="valuation", unit_type="ratio", sign_convention=None),
+        dict(concept_id="share_value_eoy", label="Value per share, end-of-year convention",
+             domain="valuation", unit_type="per_share", sign_convention=None),
         dict(concept_id="book_value_per_share", label="Book value per share", domain="valuation",
              unit_type="per_share", sign_convention=None),
         dict(concept_id="efficiency_ratio", label="Efficiency ratio", domain="driver",
@@ -776,6 +793,10 @@ def main():
         return bvps0 + pv + tv / (1 + c2) ** 5
     v0 = val_at(coe)
     v1 = val_at(coe + 0.01)
+    manifest["extra_change_log"] = [dict(
+        concept_id="__discount_convention__", year="all", old="end-of-year (v2)",
+        new="mid-year (book convention); end-of-year kept as a sensitivity row",
+        reason="align the bank model to the book discount convention")]
     manifest["rate_sensitivity_override"] = dict(
         sensitivity=round((v1 / v0 - 1) * 100, 3),
         note=f"excess-return value recomputed at cost of equity +100 bp (CoE {coe:.4f} to {coe+0.01:.4f})")

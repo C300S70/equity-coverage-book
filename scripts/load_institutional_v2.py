@@ -35,6 +35,8 @@ EXTRA_CONCEPTS = [
      "per_share", None, None, "Scenario-weighted value per share", [], []),
     ("price_target", "Price target", "valuation", None, "per_share", None, None,
      "Average of DCF value and multiple value", [], []),
+    ("share_value_eoy", "Value per share, end-of-year convention", "valuation", None, "per_share",
+     None, None, "Same forecast discounted end-of-year (sensitivity)", [], []),
     ("implied_terminal_roe", "Implied terminal ROE at the market price", "valuation", None,
      "ratio", None, None, "Reverse DCF: terminal ROE implied by the price", [], []),
     ("implied_terminal_growth", "Implied terminal growth at the market price", "valuation",
@@ -241,6 +243,7 @@ def main():
         if old is None or abs(old - val) > 1e-12:
             log.append({"concept_id": concept, "year": year, "old": old, "new": val,
                         "reason": "new in v2" if old is None else "v2 driver tree"})
+    log.extend(m.get("extra_change_log", []))
     for (concept, year), val in sorted(old_assumptions.items(), key=lambda x: x[0][0]):
         if (concept, year) not in new_ass:
             log.append({"concept_id": concept, "year": year if year is not None else "all",

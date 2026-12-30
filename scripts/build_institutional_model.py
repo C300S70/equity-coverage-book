@@ -770,8 +770,24 @@ def build_one(ticker):
     manifest["bindings"][-1]["role"] = "output"
     manifest["bindings"][-1]["concept"] = "implied_terminal_growth"
     r += 1
+    qs.section(ws, r, 2, 13, "Convention sensitivity (the same forecast discounted two ways)"); r += 1
+    qs.put(ws, f"B{r}", "Value per share, mid-year convention (book convention)", "text")
+    qs.put(ws, f"C{r}", f"=C{int(out['share_value'][1:])}", "formula", qs.PRICE)
+    r += 1
+    pv_terms = "+".join(f"{FC[i]}{fcff_dcf}/(1+{cell_cap['wacc']})^{i+1}" for i in range(5))
+    qs.put(ws, f"B{r}", "Value per share, end-of-year convention (sensitivity)", "text")
+    qs.put(ws, f"C{r}", f"=(({pv_terms})+C{int(out['pv_terminal_value'][1:])}"
+                         f"-C{int(out['net_debt'][1:])}-C{int(out['minority_interest'][1:])})"
+                         f"/C{int(out['shares'][1:])}", "formula", qs.PRICE)
+    eoy_cell = f"C{r}"
+    manifest["bindings"].append(dict(concept="share_value_eoy", role="output", sheet="DCF",
+                                     cell=eoy_cell, label_cell=None,
+                                     label="Value per share, end-of-year convention",
+                                     formula_cell=eoy_cell, axis=None))
+    r += 1
     qs.source(ws, r, 13, "Source: company filings, Quatremille estimates. Mid-year discounting "
-                          "(exponents 0.5 to 4.5); base case of the Scenarios tab.")
+                          "(exponents 0.5 to 4.5), book convention; the end-of-year value of the "
+                          "same forecast is shown below as a sensitivity.")
     qs.finish(ws, 13, r)
     dcf = dict(wacc=cell_cap["wacc"], g=cell_cap["terminal_growth"],
                fcff_row=fcff_dcf, pv_row=pv_row, df_row=df_row)
@@ -1074,11 +1090,18 @@ def build_one(ticker):
                                        value=float(cv("Multiples", mult["pt"])),
                                        sheet="Multiples", cell=mult["pt"],
                                        binding_key=("price_target", "output", "Multiples")))
+    manifest["valuations"].append(dict(scenario="base", method="dcf", metric="share_value_eoy",
+                                       value=float(cv("DCF", eoy_cell)), sheet="DCF", cell=eoy_cell,
+                                       binding_key=("share_value_eoy", "output", "DCF")))
     manifest["valuations"].append(dict(scenario="base", method="synthesis",
                                        metric="weighted_share_value",
                                        value=float(cv("Scenarios", f"C{wv_row}")),
                                        sheet="Scenarios", cell=f"C{wv_row}",
                                        binding_key=("weighted_share_value", "output", "Scenarios")))
+    manifest["extra_change_log"] = [dict(
+        concept_id="__discount_convention__", year="all", old="mid-year only",
+        new="mid-year base plus an end-of-year sensitivity row",
+        reason="dual discount convention support")]
     manifest["consensus"] = [
         dict(kind="average", rating=cons["rating"], price_target=cons["pt_avg"], n_analysts=cons["n"]),
         dict(kind="median", rating=None, price_target=cons["pt_median"], n_analysts=None),
@@ -1095,6 +1118,8 @@ def build_one(ticker):
         dict(concept_id="consensus_revenue", label="Street consensus revenue", domain="valuation", unit_type="currency", sign_convention=None),
         dict(concept_id="consensus_eps", label="Street consensus EPS (adjusted)", domain="valuation", unit_type="per_share", sign_convention=None),
         dict(concept_id="weighted_share_value", label="Probability-weighted value per share",
+             domain="valuation", unit_type="per_share", sign_convention=None),
+        dict(concept_id="share_value_eoy", label="Value per share, end-of-year convention",
              domain="valuation", unit_type="per_share", sign_convention=None),
     ]
     mpath = f"{ROOT}/goldset/{ticker}/{ticker}_institutional_v2_manifest.json"
