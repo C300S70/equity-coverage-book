@@ -498,7 +498,7 @@ def main():
                         "direction,sensitivity,unit,basis_concept,basis_evidence,confidence) "
                         "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                         ("UCB-2025-X1", MODEL, "fx", "eur_usd", "revenue", "negative",
-                         float(sens), "pct_ebit_per_10pct", "revenue_share_usd",
+                         float(sens) * 100, "pct_ebit_per_10pct", "revenue_share_usd",
                          "UCB-FY2025-revenue_share_usd", "low"))
 
     # peer beta detail (Beta tab, rows 10+, written by the analyst in v2)

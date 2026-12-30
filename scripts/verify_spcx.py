@@ -122,7 +122,8 @@ def main():
     check(typed == 0, f"forecast bindings carry a formula ({typed} typed)")
     check(orphan_v == 0, f"no orphan valuation rows ({orphan_v})")
     check(orphan_a == 0, f"no orphan assumption rows ({orphan_a})")
-    check(ver == 1, f"one version row ({ver})")
+    chain = con.execute("SELECT COUNT(*) FROM version WHERE version_no > 1 AND (parent_version_id IS NULL OR change_log IS NULL)").fetchone()[0]
+    check(ver >= 1 and chain == 0, f"version chain intact ({ver} versions, {chain} broken links)")
 
     # 5. facts vs export cells
     periods = {"B": 2023, "C": 2024, "D": 2025, "E": None}

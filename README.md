@@ -2,7 +2,7 @@
 
 The book object: a concept-level data model that turns a firm's existing valuation workbooks into a queryable, replayable system.
 
-Status: schema v0.3, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (course model kept private), Costco, UCB (first ESEF/IFRS model, five versions) and Solvay (second ESEF model, three-year history).
+Status: schema v0.4, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (course model kept private), Costco, UCB (first ESEF/IFRS model, five versions) and Solvay (second ESEF model, three-year history).
 
 ## What is in this repository
 
@@ -16,9 +16,12 @@ Status: schema v0.3, 30 December 2026. Instantiated on NVIDIA, SPCX, UBTech (cou
 - `scripts/esef_spec_sol.py`, `scripts/build_sol_model.py`, `scripts/load_sol.py`, `scripts/verify_sol.py`: Solvay, second ESEF name. Same structure, three-year history (FY2023-FY2025; the Syensqo demerger leaves the earlier perimeter unusable), D&A split out of the tagged combined D&A-and-impairment line into a manual fact from the note.
 - `scripts/esef_probe.py`: tag probe run on an ESEF package before building anything from it. Prints the report size, the ix:nonFraction count (dimensionless vs dimensioned), the monetary unit of the reporting currency, which of the five primary statements carry anchor tags (equity statement through dimensioned facts), and whether D&A is tagged or only displayed in the cash-flow note. One package is worth probing before it is trusted: the same filing year can be published twice on a filing aggregator and only one of the two files carries tags.
 - `scripts/load_nvda.py`, `scripts/load_spcx.py`, `scripts/load_ubtech.py`, `scripts/load_cost.py`: load one workbook into the schema.
-- `scripts/verify_nvda.py`, `scripts/verify_spcx.py`, `scripts/verify_ubtech.py`, `scripts/verify_cost.py`: check a load: facts against the workbook cells, the invariants, the WACC build, the deterministic DCF recalculation, the file hash.
+- `scripts/verify_nvda.py`, `scripts/verify_spcx.py`, `scripts/verify_ubtech.py`, `scripts/verify_cost.py`, `scripts/verify_ucb.py`, `scripts/verify_sol.py`: check a load: facts against the workbook cells, the invariants, the WACC build, the deterministic DCF recalculation, the file hash.
+- `scripts/migrate_v04.py`: schema v0.4 migration (model.market_snapshot_date; exposure.method and exposure.status) and lineage repair (as_of_date is the accounting cut, file_ref names the loaded workbook, version parents restored).
+- `scripts/seed_exposure.py`: writes the exposure panel of every model. The rate row is quantified by replaying the stored FCFF series at WACC + 100 bp; FX and commodity rows are written even when nothing is quantified, with sensitivity NULL and status not_assessed, so a query returns coverage instead of silence.
+- `scripts/audit_book.py`: the book audit. Lineage chain, the three invariants, the frozen convention (one ERP, one snapshot date), the exposure coverage, and the cross-model query (value, price, rate sensitivity). Exit gate: zero models failing.
 
-Changes found by loading the workbooks: v0.1 adds `decision` and `catalyst` (the Decision tab had nowhere to go); v0.2 adds `peer` (the Beta tab's peer detail had nowhere to go); v0.3 adds `sotp_component` and `consensus`, and allows a fact without a filing when the source is a vendor export.
+Changes found by loading the workbooks: v0.1 adds `decision` and `catalyst` (the Decision tab had nowhere to go); v0.2 adds `peer` (the Beta tab's peer detail had nowhere to go); v0.3 adds `sotp_component` and `consensus`, and allows a fact without a filing when the source is a vendor export; v0.4 adds `model.market_snapshot_date` (the market slice is not the accounting cut) and `exposure.method` / `exposure.status` (an unassessed exposure is an explicit row, not a missing one).
 
 ## What stays out
 

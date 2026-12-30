@@ -1,4 +1,7 @@
--- Book object schema, v0.3. Draft 29 December 2026.
+-- Book object schema, v0.4. 30 December 2026.
+-- v0.4 from the book audit: model.market_snapshot_date separates the market
+-- slice from the accounting cut (as_of_date = fiscal year end); exposure.method
+-- and exposure.status make an unassessed exposure an explicit row, not a gap.
 -- v0.1 adds decision and catalyst, found missing on the first instantiation
 -- (NVIDIA gold-set model has a Decision tab that had nowhere to go).
 -- v0.2 adds peer, found missing when the Beta tab's peer detail was loaded.
@@ -83,7 +86,8 @@ CREATE TABLE model (
   issuer_id       TEXT NOT NULL REFERENCES issuer(issuer_id),
   author          TEXT,
   family          TEXT NOT NULL,  -- hand_built | export_plus_valuation | scenario_sotp | qualitative
-  as_of_date      TEXT,
+  as_of_date      TEXT,           -- accounting cut: the fiscal year end the history ends on
+  market_snapshot_date TEXT,      -- date of every market input (price, rf, beta, ERP)
   fiscal_year_end TEXT,
   currency        TEXT,
   scale           TEXT,           -- units | thousands | millions
@@ -242,7 +246,9 @@ CREATE TABLE exposure (
   unit           TEXT,
   basis_concept  TEXT REFERENCES concept(concept_id),
   basis_evidence TEXT,           -- assumption_id or xbrl tag
-  confidence     TEXT
+  confidence     TEXT,
+  method         TEXT,           -- dcf_replay | disclosed | proxy | none
+  status         TEXT            -- quantified | material_unquantified | immaterial | not_assessed
 );
 
 -- Invariant 1, no orphan number: every estimate and valuation row points via

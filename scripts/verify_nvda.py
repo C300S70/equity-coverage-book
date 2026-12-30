@@ -103,14 +103,22 @@ def main():
               f"WACC build: ke {ke:.4%} and wacc {wacc_calc:.4%} equal stored {comp['wacc']:.4%}")
         peers = con.execute("SELECT beta_levered, beta_unlevered FROM peer WHERE model_id='NVDA-2026'"
                             ).fetchall()
-        if peers:
+        basis = con.execute("SELECT basis FROM assumption WHERE concept_id='beta'").fetchone()[0]
+        b_raw = con.execute("SELECT value FROM assumption WHERE concept_id='beta_raw'").fetchone()[0]
+        b_unl = con.execute("SELECT value FROM assumption WHERE concept_id='beta_unlevered'").fetchone()[0]
+        if basis == "peer_bottom_up" and peers:
             bl = sum(p[0] for p in peers) / len(peers)
             bu = sum(p[1] for p in peers) / len(peers)
-            check(abs(bl - con.execute("SELECT value FROM assumption WHERE concept_id='beta_raw'")
-                      .fetchone()[0]) < 1e-4 and
-                  abs(bu - con.execute("SELECT value FROM assumption WHERE concept_id='beta_unlevered'")
-                      .fetchone()[0]) < 1e-4,
+            check(abs(bl - b_raw) < 1e-4 and abs(bu - b_unl) < 1e-4,
                   f"peer mean beta_levered {bl:.4f} and beta_unlevered {bu:.4f} match stored assumptions")
+        else:
+            # book convention: the industry beta is the base, peers are sensitivity rows
+            check(abs(b_raw - float(wb["Beta"]["B2"].value)) < 1e-4
+                  and abs(b_unl - float(wb["Beta"]["B3"].value)) < 1e-4
+                  and abs(comp["beta"] - b_unl * (1 + (1 - 0.18) * con.execute(
+                      "SELECT value FROM assumption WHERE concept_id='debt_equity'").fetchone()[0])) < 1e-3,
+                  f"beta base is the industry beta ({basis}): raw {b_raw:.4f}, unlevered {b_unl:.4f}, "
+                  f"relevered {comp['beta']:.4f}")
 
     # 3. deterministic recalculation of the DCF from estimates + assumptions
     wacc = con.execute("SELECT value FROM assumption WHERE concept_id='wacc'").fetchone()[0]
@@ -135,7 +143,9 @@ def main():
           f"recomputed DCF value per share {per_share:.2f} equals stored {stored:.2f}")
     stored_target = con.execute(
         "SELECT price_target FROM decision WHERE decision_id='NVDA-2026-D1'").fetchone()[0]
-    check(abs(stored_target - 262.0) < 1e-6, f"price target stored ({stored_target})")
+    tgt = wb["Decision"]["B3"].value
+    check(abs(stored_target - float(tgt)) < 0.01 and 50 < stored_target < 1000,
+          f"price target {stored_target:.2f} equals the workbook synthesis cell {float(tgt):.2f}")
 
     # 4. file hash
     h = hashlib.sha256(open(a.workbook, "rb").read()).hexdigest()

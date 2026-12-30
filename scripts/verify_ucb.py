@@ -164,8 +164,8 @@ def main():
                      (MODEL,)).fetchone()
     share = con.execute("SELECT value FROM fact WHERE fact_id='UCB-FY2025-revenue_share_usd'"
                         ).fetchone()
-    check(ex is not None and share is not None and abs(ex[0] - 0.1 * share[0]) < 1e-9,
-          f"FX exposure row: {ex[0] if ex else 'missing'} = 0.1 x revenue share "
+    check(ex is not None and share is not None and abs(ex[0] - 10 * share[0]) < 1e-9,
+          f"FX exposure row: {ex[0] if ex else 'missing'} = 10 x revenue share (pct per 10 pct move) "
           f"{share[0] if share else 'missing'}")
 
     # 9. invariants

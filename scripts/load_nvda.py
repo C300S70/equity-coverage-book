@@ -517,9 +517,9 @@ def main():
     for concept, sheet, vcell, ncell, basis in [
         ("risk_free_rate", "WACC", "B2", "C2", "market"),
         ("erp", "ERP", "B2", "C2", "damodaran"),
-        ("beta", "Beta", "B6", "C6", "peer_bottom_up"),
-        ("beta_raw", "Beta", "B2", "C2", "peer_bottom_up"),
-        ("beta_unlevered", "Beta", "B3", "C3", "peer_bottom_up"),
+        ("beta", "Beta", "B6", "C3", "damodaran_industry" if "damodaran" in str(val("Beta", "C3") or "").lower() else "peer_bottom_up"),
+        ("beta_raw", "Beta", "B2", "C3", "damodaran_industry" if "damodaran" in str(val("Beta", "C3") or "").lower() else "peer_bottom_up"),
+        ("beta_unlevered", "Beta", "B3", "C3", "damodaran_industry" if "damodaran" in str(val("Beta", "C3") or "").lower() else "peer_bottom_up"),
         ("debt_equity", "Beta", "B4", "C4", "market_value"),
         ("cost_of_equity", "WACC", "B5", "C5", "formula"),
         ("cost_of_debt", "WACC", "B6", "C6", "filing"),

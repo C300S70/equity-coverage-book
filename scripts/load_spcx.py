@@ -184,6 +184,12 @@ def main():
     ap.add_argument("--schema", required=True)
     ap.add_argument("--workbook", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--version-no", type=int, default=1)
+    ap.add_argument("--parent-version", default=None)
+    ap.add_argument("--change-log", default=None)
+    ap.add_argument("--prior", action="append", default=[],
+                    help="ID|version_no|created_at|facts_hash|assumptions_hash|bindings_hash "
+                         "for every earlier version")
     args = ap.parse_args()
 
     if os.path.exists(args.out):
@@ -514,10 +520,17 @@ def main():
     bh = sha256_text("\n".join(collect(
         "SELECT binding_id||'|'||sheet||'|'||cell FROM binding ORDER BY binding_id")))
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for pr in args.prior:
+        vid, vno, cat, pf, pa, pb = pr.split("|")
+        con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
+                    "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (vid, MODEL, int(vno), cat, "Gregoire Defawe", None, None, pf, pa, pb))
     con.execute("INSERT INTO version(version_id,model_id,version_no,created_at,author,"
                 "parent_version_id,change_log,facts_hash,assumptions_hash,bindings_hash) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                ("SPCX-2026-v1", MODEL, 1, now, "Gregoire Defawe", None, None, fh, ah, bh))
+                (f"SPCX-2026-v{args.version_no}", MODEL, args.version_no, now, "Gregoire Defawe",
+                 args.parent_version, args.change_log, fh, ah, bh))
 
     con.commit()
     for t in ["concept", "issuer", "model", "scenario", "binding", "assumption", "estimate",
