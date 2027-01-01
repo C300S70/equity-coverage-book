@@ -12,6 +12,7 @@ Usage:
   python scripts/audit_book.py --db a.db b.db ...
 """
 import argparse
+import json
 import os
 import sqlite3
 
@@ -37,8 +38,8 @@ def main():
         con.row_factory = sqlite3.Row
         mid = q1(con, "SELECT model_id FROM model")
         vs = con.execute("SELECT version_id, version_no, parent_version_id, facts_hash, "
-                         "assumptions_hash, bindings_hash FROM version ORDER BY version_no"
-                         ).fetchall()
+                         "assumptions_hash, bindings_hash, change_log FROM version "
+                         "ORDER BY version_no").fetchall()
         chain = all((vs[i]["parent_version_id"] == vs[i-1]["version_id"]) for i in range(1, len(vs)))
         chain = chain and (vs[0]["parent_version_id"] is None)
         # facts and bindings may only move in a version that carries a change_log
@@ -66,14 +67,83 @@ def main():
                         "ORDER BY assumption_id LIMIT 1")
         val = q1(con, "SELECT value FROM valuation WHERE metric='share_value' AND scenario_id "
                       "IN (SELECT scenario_id FROM scenario WHERE code='base') LIMIT 1")
+        wsum = q1(con, "SELECT SUM(weight) FROM scenario")
+        logok = True
+        for vrow in vs[1:]:
+            try:
+                lj = json.loads(vrow["change_log"] or "[]")
+                if not lj:
+                    logok = False
+            except Exception:
+                logok = False
+        beta_basis = q1(con, "SELECT DISTINCT basis FROM assumption WHERE concept_id='beta' LIMIT 1")
+        basis_ok = beta_basis in (None, "damodaran_industry")
+        # the other convention families (multiples, consensus, exposure) carry no replay here
+        fcff = [r[0] for r in con.execute(
+            "SELECT e.value FROM estimate e JOIN scenario sc ON e.scenario_id=sc.scenario_id "
+            "WHERE sc.code='base' AND e.concept_id='fcff' ORDER BY e.year")]
+        rep_ok = None
+        if fcff:
+            w = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                        "sc.scenario_id WHERE sc.code='base' AND a.concept_id='wacc' LIMIT 1")
+            g = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                        "sc.scenario_id WHERE sc.code='base' AND a.concept_id='terminal_growth' LIMIT 1")
+            sh = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                         "sc.scenario_id WHERE sc.code='base' AND a.concept_id='shares_outstanding' LIMIT 1")
+            nd = q1(con, "SELECT v.value FROM valuation v JOIN scenario sc ON v.scenario_id="
+                         "sc.scenario_id WHERE sc.code='base' AND v.metric='net_debt' LIMIT 1")
+            mi = q1(con, "SELECT v.value FROM valuation v JOIN scenario sc ON v.scenario_id="
+                         "sc.scenario_id WHERE sc.code='base' AND v.metric='minority_interest' LIMIT 1")
+            if None not in (w, g, sh, nd, mi):
+                n = len(fcff)
+                pv = sum(cf / (1 + w) ** (0.5 + i) for i, cf in enumerate(fcff))
+                tv = fcff[-1] * (1 + g) / (w - g)
+                rep = (pv + tv / (1 + w) ** n - nd - mi) / sh
+                rep_ok = abs(rep - val) < 0.05
+        else:
+            nis = [r[0] for r in con.execute(
+                "SELECT e.value FROM estimate e JOIN scenario sc ON e.scenario_id=sc.scenario_id "
+                "WHERE sc.code='base' AND e.concept_id='net_income' ORDER BY e.year")]
+            ke = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                         "sc.scenario_id WHERE sc.code='base' AND a.concept_id='cost_of_equity' LIMIT 1")
+            g = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                        "sc.scenario_id WHERE sc.code='base' AND a.concept_id='terminal_growth' LIMIT 1")
+            sh0 = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                          "sc.scenario_id WHERE sc.code='base' AND a.concept_id='shares_outstanding' LIMIT 1")
+            bvps0 = q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                            "sc.scenario_id WHERE sc.code='base' AND a.concept_id='book_value_per_share' LIMIT 1")
+            def drv(cid):
+                return q1(con, "SELECT a.value FROM assumption a JOIN scenario sc ON a.scenario_id="
+                               "sc.scenario_id WHERE sc.code='base' AND a.concept_id=? "
+                               "ORDER BY a.from_year LIMIT 1", (cid,))
+            dp, tp, px = drv("dividend_payout"), drv("total_payout"), drv("buyback_price")
+            if nis and None not in (ke, g, sh0, bvps0, dp, tp, px):
+                s_, bv_, bvps_ = sh0, bvps0 * sh0, bvps0
+                pv = 0.0
+                ex_last = 0.0
+                for i, ni in enumerate(nis):
+                    dv = ni * dp
+                    bbx = ni * (tp - dp)
+                    s2 = s_ - bbx / px
+                    bv2 = bv_ + ni - dv - bbx
+                    ex = (ni / bv_ - ke) * bvps_
+                    pv += ex / (1 + ke) ** (i + 0.5)
+                    s_, bv_, bvps_ = s2, bv2, bv2 / s2
+                    ex_last = ex
+                rep = bvps0 + pv + ex_last * (1 + g) / (ke - g) / (1 + ke) ** len(nis)
+                rep_ok = abs(rep - val) < 0.05
         sens = q1(con, "SELECT sensitivity FROM exposure WHERE model_id=? AND factor_class='rate'",
                   (mid,))
-        ok = chain and fh_stable and orphan == 0 and typed == 0 and snap == SNAPSHOT \
-            and erp is not None and abs(erp - CONV_ERP) < 1e-9
+        ok = (chain and fh_stable and orphan == 0 and typed == 0 and snap == SNAPSHOT
+              and erp is not None and abs(erp - CONV_ERP) < 1e-9
+              and wsum is not None and abs(wsum - 1.0) < 1e-3 and logok and basis_ok
+              and rep_ok is not False)
         total_fail += 0 if ok else 1
+        rep_txt = "n/a" if rep_ok is None else ("ok" if rep_ok else "FAIL")
         print(f"  {mid:10s} v{len(vs):<2d} chain={'ok' if chain else 'BROKEN'} "
               f"facts_hash_stable={'yes' if fh_stable else 'no'} orphan={orphan} typed={typed} "
-              f"snapshot={snap} erp={erp} rf={rf} price={price}")
+              f"snapshot={snap} erp={erp} rf={rf} price={price} wsum={wsum} log={logok} "
+              f"beta_basis={beta_basis} replay={rep_txt}")
         rows_val.append(dict(model=mid, value=val, price=price, rate_sens=sens))
         for r in con.execute("SELECT factor_class, status, sensitivity, confidence FROM exposure "
                              "WHERE model_id=? ORDER BY factor_class", (mid,)):

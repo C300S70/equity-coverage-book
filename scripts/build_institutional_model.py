@@ -691,7 +691,7 @@ def build_one(ticker):
                                      formula_cell=f"C{r}", axis=None))
     r += 1
     for key, lab, val, fmt, note in [
-            ("terminal_growth", "Terminal growth", gn, qs.PCT2, "Book convention; unchanged from v1"),
+            ("terminal_growth", "Terminal growth", gn, qs.PCT2, "Frozen from v1; see the terminal growth sensitivity below and the policy note in README"),
             ("shares_outstanding", "Shares (m)", w["shares"], qs.SHARES, "Book snapshot; unchanged from v1"),
             ("price", "Price", w["price"], qs.PRICE, "29 Dec 2026 close, book snapshot"),
             ("net_debt", "Net debt", w["net_debt"], qs.MONEY, "Book snapshot; unchanged from v1"),
@@ -770,6 +770,36 @@ def build_one(ticker):
     manifest["bindings"][-1]["role"] = "output"
     manifest["bindings"][-1]["concept"] = "implied_terminal_growth"
     r += 1
+    qs.put(ws, f"B{r}", "Reading flag on the implied growth", "ratio")
+    ig_ref = f"C{int(out['implied_terminal_growth'][1:])}"
+    qs.put(ws, f"C{r}", f'=IF({ig_ref}<-0.02,"price implies a shrinking perpetuity below -2 pct: distress reading","in range")',
+           "formula")
+    ws[f"C{r}"].alignment = qs.Alignment(horizontal="left", vertical="center")
+    r += 1
+    qs.section(ws, r, 2, 13, "Terminal growth sensitivity and terminal reinvestment"); r += 1
+    for (lbl, dg) in (("Value per share at terminal growth 0.5 pt lower", -0.005),
+                      ("Value per share at terminal growth 0.5 pt higher", 0.005)):
+        qs.put(ws, f"B{r}", lbl, "text")
+        qs.put(ws, f"C{r}", f"=(C{int(out['sum_pv_fcff'][1:])}"
+                             f"+{FC[-1]}{fcff_dcf}*(1+{cell_cap['terminal_growth']}{dg:+.3f})"
+                             f"/({cell_cap['wacc']}-({cell_cap['terminal_growth']}{dg:+.3f}))/(1+{cell_cap['wacc']})^5"
+                             f"-C{int(out['net_debt'][1:])}-C{int(out['minority_interest'][1:])})"
+                             f"/C{int(out['shares'][1:])}", "formula", qs.PRICE)
+        r += 1
+    qs.put(ws, f"B{r}", "Terminal value as % of enterprise value", "ratio")
+    qs.put(ws, f"C{r}", f"=C{int(out['pv_terminal_value'][1:])}/C{int(out['enterprise_value'][1:])}",
+           "ratio", qs.PCT1, italic=True)
+    r += 1
+    qs.put(ws, f"B{r}", "Year-5 reinvestment rate (capex - D&A + change NWC) / NOPAT", "ratio")
+    qs.put(ws, f"C{r}", f"=(Build!{FC[-1]}{build_rows['capex']}-Build!{FC[-1]}{build_rows['dna']}"
+                         f"+Build!{FC[-1]}{build_rows['dnwc']})/Build!{FC[-1]}{build_rows['nopat']}",
+           "ratio", qs.PCT1, italic=True)
+    reinv_ref = f"C{r}"
+    r += 1
+    qs.put(ws, f"B{r}", "Implied incremental return on capital (terminal growth / reinvestment rate)", "ratio")
+    qs.put(ws, f"C{r}", f'=IF({reinv_ref}>0,{cell_cap["terminal_growth"]}/{reinv_ref},"n.a.")',
+           "ratio", qs.PCT1, italic=True)
+    r += 2
     qs.section(ws, r, 2, 13, "Convention sensitivity (the same forecast discounted two ways)"); r += 1
     qs.put(ws, f"B{r}", "Value per share, mid-year convention (book convention)", "text")
     qs.put(ws, f"C{r}", f"=C{int(out['share_value'][1:])}", "formula", qs.PRICE)
@@ -793,8 +823,6 @@ def build_one(ticker):
                fcff_row=fcff_dcf, pv_row=pv_row, df_row=df_row)
     dcf.update(out)
     dcf["minority"] = out["minority_interest"]
-
-    dcf["minority"] = out["minority_interest"]
     DCFX = {k: (v if str(v).startswith("DCF!") else f"DCF!{v}") for k, v in dcf.items()
             if isinstance(v, str) and re.fullmatch(r"[A-Z]+\d+", str(v))}
     # ---------------- Scenarios ----------------
@@ -806,7 +834,7 @@ def build_one(ticker):
     qs.put(ws, "C5", -sp["level"], "input", qs.PCT1)
     qs.put(ws, "D5", 0.0, "input", qs.PCT1)
     qs.put(ws, "E5", sp["level"], "input", qs.PCT1)
-    qs.put(ws, "B6", "EBIT margin adjustment (pts)", "text")
+    qs.put(ws, "B6", "EBIT margin adjustment (% of the base margin)", "text")
     qs.put(ws, "C6", -sp["margin"], "input", qs.PCT2)
     qs.put(ws, "D6", 0.0, "input", qs.PCT2)
     qs.put(ws, "E6", sp["margin"], "input", qs.PCT2)
@@ -817,7 +845,7 @@ def build_one(ticker):
     value_cells = []
     blocks = [("Bear", "C"), ("Base", "D"), ("Bull", "E")]
     for bname, adjcol in blocks:
-        qs.section(ws, r, 2, 13, f"{bname} case build (revenue path scaled to the year-5 adjustment, EBIT margin shift)")
+        qs.section(ws, r, 2, 13, f"{bname} case build (revenue path scaled to the year-5 adjustment, EBIT margin shifted in proportion to the base margin)")
         r += 1
         qs.band(ws, r, 2, 13, [f"{bname} case"] + fc_years)
         for i, y in enumerate(fc_years):
@@ -837,7 +865,7 @@ def build_one(ticker):
         srow("rev", "Revenue", lambda i: (f"=Build!{FC[i]}{build_rows['tot']}*(1+{lev}*{i+1}/5)"
                                           if True else ""), qs.MONEY, "link")
         srow("ebit", "EBIT", lambda i: (f"={FC[i]}{rb['rev']}*(Build!{FC[i]}{build_rows['ebit']}/"
-                                        f"Build!{FC[i]}{build_rows['tot']}+{madj})"), qs.MONEY)
+                                        f"Build!{FC[i]}{build_rows['tot']})*(1+{madj})"), qs.MONEY)
         srow("tax", "Tax on EBIT", lambda i: f"=MAX(0,{FC[i]}{rb['ebit']})*Forecasts!{FC[i]}{fdrv['tax_rate']}")
         srow("nopat", "NOPAT", lambda i: f"={FC[i]}{rb['ebit']}-{FC[i]}{rb['tax']}")
         srow("dna", "Depreciation and amortization", lambda i: f"={FC[i]}{rb['rev']}*Forecasts!{FC[i]}{fdrv['dna_pct_revenue']}")
@@ -920,19 +948,19 @@ def build_one(ticker):
     qs.put(ws, f"C{r}", f"=Peers!C{5 + len(peers)}", "link", qs.MULT)
     med_cell = f"C{r}"
     r += 1
-    qs.put(ws, f"B{r}", f"FY{fc_years[0]}E EBITDA (Build)", "text")
-    qs.put(ws, f"C{r}", f"=Build!I{build_rows['ebit']}+Build!I{build_rows['dna']}", "link", qs.MONEY)
+    qs.put(ws, f"B{r}", f"FY{hist[-1]}A EBITDA (trailing, same basis as the peer multiples)", "text")
+    qs.put(ws, f"C{r}", f"='P&L'!{hcols[-1]}{ebit_row}+'P&L'!{hcols[-1]}{dna_row}", "link", qs.MONEY)
     ebitda_fc = f"C{r}"
     r += 1
     qs.put(ws, f"B{r}", "Implied enterprise value at the peer median", "text")
     qs.put(ws, f"C{r}", f"={med_cell}*{ebitda_fc}", "formula", qs.MONEY)
     imp_ev = f"C{r}"
     r += 1
-    qs.put(ws, f"B{r}", "Implied value per share (multiple method)", "total")
+    qs.put(ws, f"B{r}", "Implied value per share (trailing multiple cross-check)", "total")
     qs.put(ws, f"C{r}", f"=({imp_ev}-C8-C9)/C6", "total", qs.PRICE)
     mult_val = f"C{r}"
     manifest["bindings"].append(dict(concept="share_value", role="output", sheet="Multiples",
-                                     cell=mult_val, label_cell=None, label="Implied value per share (multiple method)",
+                                     cell=mult_val, label_cell=None, label="Implied value per share (trailing multiple cross-check)",
                                      formula_cell=mult_val, axis=None))
     r += 1
     qs.put(ws, f"B{r}", "DCF value per share", "text"); qs.put(ws, f"C{r}", f"={DCFX['share_value']}", "link", qs.PRICE); r += 1
@@ -1005,7 +1033,7 @@ def build_one(ticker):
     crow("gap", "Gap: consensus less our base revenue", f"={cc['rev']}-{cc['our_rev']}", qs.MONEY, kind="formula")
     crow("gap_pct", "Gap %: consensus against our base revenue", f"={cc['rev']}/{cc['our_rev']}-1", qs.PCT1, kind="formula")
     crow("pt_dcf", "Consensus target less our DCF value", f"={cc['pt_avg']}-{DCFX['share_value']}", qs.PRICE, kind="formula")
-    crow("pt_pt", "Consensus target less our price target", f"={cc['pt_avg']}-{pt_cell}", qs.PRICE, kind="formula")
+    crow("pt_pt", "Consensus target less our price target", f"={cc['pt_avg']}-Multiples!{pt_cell}", qs.PRICE, kind="formula")
     crow("pt_up", "Consensus target implied upside at the price", f"={cc['pt_avg']}/{DCFX['price']}-1", qs.PCT1, kind="formula")
     r += 1
     qs.source(ws, r, 5, f"Source: {CONSENSUS_SOURCE}.")
@@ -1032,6 +1060,12 @@ def build_one(ticker):
         v = wf[sheet][cell].value
         return v if isinstance(v, str) and v.startswith("=") else None
 
+    BASIS_MAP = {"risk_free_rate": "market", "erp": "convention", "beta": "damodaran_industry",
+                 "cost_of_debt": "market", "cost_of_debt_after_tax": "market",
+                 "equity_weight": "market", "debt_weight": "formula", "cost_of_equity": "formula",
+                 "wacc": "formula", "terminal_growth": "convention",
+                 "shares_outstanding": "market", "price": "market", "net_debt": "market",
+                 "minority_interest": "market"}
     # assumptions: drivers from Forecasts, market inputs from DCF
     for key, row in fdrv.items():
         for i, y in enumerate(fc_years):
@@ -1049,8 +1083,7 @@ def build_one(ticker):
             manifest["assumptions"].append(dict(
                 concept=b["concept"], scenario="base", value=float(val),
                 unit=unit_map.get(b["concept"], "ratio"),
-                basis="formula" if cf("DCF", b["cell"]) else
-                      ("analyst" if b["concept"] == "terminal_growth" else "market"),
+                basis=("formula" if cf("DCF", b["cell"]) else BASIS_MAP.get(b["concept"], "market")),
                 from_year=None, to_year=None, source_note="v1 carry-over",
                 binding_key=(b["concept"], "assumption", "DCF")))
     # estimates: forecast bindings on Build

@@ -214,7 +214,8 @@ def scenario_params():
     """Bear and bull levers, identical rule for every name.
 
     level_adj: revenue path scaled linearly to +/-10 pct by year 5
-    margin_adj: EBIT margin +/- 2.0 pts on every forecast year
+    margin_adj: EBIT margin shifted by +/-10 pct of the base margin (proportional, so a
+                low-margin name does not get the same absolute shock as a high-margin one)
     weights: 25 / 50 / 25
     """
-    return dict(level=0.10, margin=0.02, weights=(0.25, 0.50, 0.25))
+    return dict(level=0.10, margin=0.10, weights=(0.25, 0.50, 0.25))

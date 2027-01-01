@@ -39,3 +39,13 @@ Changes found by loading the workbooks: v0.1 adds `decision` and `catalyst` (the
 
 Code and schema: GNU Affero General Public License v3.0, see LICENSE.
 Documentation: CC BY 4.0.
+
+## Red-team review fixes (1 Jan 2027)
+
+An independent adversarial review (DeepSeek V4 Pro) of the code, the books and the workbooks produced 21 findings. Fixed in the code and reloaded as new versions of the single-session models:
+
+- FCFF workbooks: the consensus row "target less our price target" now points at the Multiples tab (it was off by the price target); the scenario EBIT lever is proportional to each name's base margin (+/- 10 pct of the margin) instead of a flat +/- 2 points that crushed low-margin names; the peer multiple cross-check uses trailing FY EBITDA against trailing peer multiples (not forward EBITDA); the DCF tab adds a reading flag for an implied growth below -2 pct, a terminal growth sensitivity (+/- 0.5 pt), terminal value as a share of EV and the year-5 reinvestment rate with the implied incremental return on capital.
+- JPM: historical diluted EPS and book value per share now use each year's diluted and outstanding share counts from the facts layer (they were computed on the current 2,696.2 m share count); the buyback driver is restored (total payout 84.5 pct of net income, shares retired at the snapshot price, book equity rolled accordingly); the excess-return terminal value keeps the book convention and a fade sensitivity (excess return fading linearly to zero over years 6 to 10) sits beside it; the rate sensitivity replay is mid-year like the stored value; the implied growth row is relabelled as the growth of the terminal excess return; the trailing peer P/E cross-check uses FY2025A diluted EPS; the consensus EPS gap is labelled adjusted against GAAP (indicative only).
+- Book: assumption provenance restored (beta basis damodaran_industry, erp and terminal growth convention, formula vs market); the audit now gates scenario weights, change_log JSON, beta provenance and a deterministic replay (free-cash-flow series for FCFF models, excess-return model for the bank).
+
+Open decisions after the review, not changed unilaterally: uniform terminal growth policy by currency (today 3.5 / 2.5 / 2.0 pct across names); anchor the year-1 forecast on the next unreported fiscal year for calendar-year reporters (the free consensus snapshot read on 29 Dec 2026 labelled FY2026, almost closed); make the JPM fade variant the base or keep the perpetual excess-return convention; archive each consensus read with a URL and a snapshot (the tab cites source and date only).

@@ -56,9 +56,12 @@ def main():
     tax, ni = series("income_tax"), series("net_income")
     eq, assets, dep = series("equity"), series("assets"), series("deposits")
     div, bb = series("dividends_paid"), series("buybacks")
-    shares_r = con.execute("SELECT value FROM fact WHERE concept_id='shares_outstanding' "
-                           "ORDER BY period_end DESC LIMIT 1").fetchone()
-    shares = float(shares_r[0]) / 1e6 if shares_r and shares_r[0] > 1e6 else float(shares_r[0])
+    def sh(concept, y):
+        v = num(con, concept, y) or 0.0
+        return v / 1e6 if v > 1e6 else v
+    sh_out = [sh("shares_outstanding", y) for y in hist]
+    sh_dil = [sh("shares_diluted", y) for y in hist]
+    shares = sh_out[-1]
     a = {r[0]: r[1] for r in con.execute(
         "SELECT concept_id, value FROM assumption WHERE from_year IS NULL")}
     rf, erp, beta = a["risk_free_rate"], a["erp"], a["beta"]
@@ -68,6 +71,7 @@ def main():
     eff_last = exp[-1] / rev[-1]
     prov_last = prov[-1] / rev[-1]
     payout_last = div[-1] / ni[-1]
+    total_payout_last = (div[-1] + bb[-1]) / ni[-1]
     bvps0 = eq[-1] / shares
     cons = CONSENSUS["JPM"]
     peers = PEERS["JPM"]
@@ -184,9 +188,13 @@ def main():
     qs.put(ws, f"B{r}", "Diluted EPS (USD)", "text")
     for i, y in enumerate(hist):
         c = colmap_h[y]
-        qs.put(ws, f"{c}{r}", f"={c}{ni_row}/{shares}", "formula", qs.EPS)
+        qs.put(ws, f"{c}{r}", f"={c}{ni_row}/{c}{r+1}", "formula", qs.EPS)
     addb("diluted_eps", "history", "P&L", f"{hcols[0]}{r}:{hcols[-1]}{r}", "Diluted EPS", f"{hcols[0]}{r}",
          f"cols {hcols[0]}-{hcols[-1]} = FY{hist[0]}-FY{hist[-1]}")
+    r += 1
+    qs.put(ws, f"B{r}", "Diluted shares (m, weighted average)", "text")
+    for i, y in enumerate(hist):
+        qs.put(ws, f"{colmap_h[y]}{r}", sh_dil[i], "input", qs.SHARES)
     r += 2
     qs.source(ws, r, 13, f"Source: company filings FY{hist[0]}-FY{hist[-1]} (book facts layer).")
     qs.finish(ws, 13, r)
@@ -208,17 +216,18 @@ def main():
              f"cols {hcols[0]}-{hcols[-1]} = FY{hist[0]}-FY{hist[-1]}")
         r += 1
     eq_row = r - 1
+    qs.put(ws, f"B{r}", "Shares outstanding (m)", "text")
+    for i, y in enumerate(hist):
+        qs.put(ws, f"{colmap_h[y]}{r}", sh_out[i], "input", qs.SHARES)
+    shr_row = r
+    r += 1
     qs.put(ws, f"B{r}", "Book value per share (USD)", "total")
     for i, y in enumerate(hist):
         c = colmap_h[y]
-        qs.put(ws, f"{c}{r}", f"={c}{eq_row}/{shares}", "total", qs.PRICE)
+        qs.put(ws, f"{c}{r}", f"={c}{eq_row}/{c}{shr_row}", "total", qs.PRICE)
     bvps_row = r
-    r += 1
-    qs.put(ws, f"B{r}", "Shares outstanding (m)", "text")
-    for i, y in enumerate(hist):
-        qs.put(ws, f"{colmap_h[y]}{r}", shares, "input", qs.SHARES)
     r += 2
-    qs.source(ws, r, 13, "Source: company filings; shares outstanding from the book snapshot.")
+    qs.source(ws, r, 13, "Source: company filings; equity, shares and diluted shares from the facts layer.")
     qs.finish(ws, 13, r)
 
     # Drivers
@@ -236,11 +245,6 @@ def main():
         c = colmap_h[y]; prev = hcols[hcols.index(c) - 1]
         qs.put(ws, f"{c}{r}", f"='P&L'!{c}{rev_row}/'P&L'!{prev}{rev_row}-1", "ratio", qs.PCT1, italic=True)
     r += 1
-    for lab, fml in [("Efficiency ratio (expense / revenue)", lambda c: f"={c}{exp_row}/{c}{rev_row}"),
-                     ("Provision % of revenue", lambda c: f"={c}{prov_row}/{c}{rev_row}"),
-                     ("Effective tax rate", lambda c: f"={c}{tax_row}/{c}{pre_row}"),
-                     ("Dividend payout ratio", lambda c: f"={c}{div[i] if False else ''}")]:
-        pass
     for lab, f_ in [("Efficiency ratio (expense / revenue)", lambda c: f"='P&L'!{c}{exp_row}/'P&L'!{c}{rev_row}"),
                     ("Provision % of revenue", lambda c: f"='P&L'!{c}{prov_row}/'P&L'!{c}{rev_row}"),
                     ("Effective tax rate", lambda c: f"='P&L'!{c}{tax_row}/'P&L'!{c}{pre_row}")]:
@@ -254,7 +258,7 @@ def main():
         c = colmap_h[y]
         qs.put(ws, f"{c}{r}", div[i] / ni[i] if ni[i] else 0.0, "input", qs.PCT1, italic=True)
     r += 1
-    qs.put(ws, f"B{r}", "Return on average equity (net income / equity)", "ratio")
+    qs.put(ws, f"B{r}", "Return on equity (net income / year-end equity)", "ratio")
     for i, y in enumerate(hist):
         c = colmap_h[y]
         qs.put(ws, f"{c}{r}", f"='P&L'!{c}{ni_row}/'Balance Sheet'!{c}{eq_row}", "ratio", qs.PCT1, italic=True)
@@ -296,7 +300,12 @@ def main():
          f"FY{hist[-1]} ratio held")
     frow("tax_rate", "Effective tax rate", [tax_fc] * 5, qs.PCT1, "median effective rate")
     frow("dividend_payout", "Dividend payout ratio", [payout_last] * 5, qs.PCT1,
-         f"FY{hist[-1]} ratio held (dividends only; buybacks excluded)")
+         f"FY{hist[-1]} ratio held (dividends only)")
+    frow("total_payout", "Total payout ratio ((dividends + buybacks) / net income)",
+         [total_payout_last] * 5, qs.PCT1,
+         f"FY{hist[-1]} ratio held; buybacks cut the share count at the snapshot price")
+    frow("buyback_price", "Buyback execution price (USD)", [price] * 5, qs.PRICE,
+         "29 Dec 2026 snapshot price held; buybacks executed at market")
     for key, lab in (("efficiency_ratio", "efficiency ratio"), ("provision_pct_revenue", "provision rate"),
                      ("dividend_payout", "dividend payout ratio")):
         manifest["new_concepts"].append(dict(concept_id=key, label=lab, domain="driver",
@@ -366,29 +375,61 @@ def main():
     addb("net_income", "forecast", "Build", f"I{r}:M{r}", "Net income", f"I{r}",
          f"cols I-M = FY{fc_years[0]}E-FY{fc_years[-1]}E")
     r += 1
-    eps_fc = r
-    qs.put(ws, f"B{r}", "Diluted EPS (USD)", "text")
+    qs.section(ws, r, 2, 13, "Capital return, book value and excess return"); r += 1
+    div_fc = r
+    qs.put(ws, f"B{r}", "Dividends", "text")
     for i in range(5):
         c = FC[i]
-        qs.put(ws, f"{c}{r}", f"={c}{ni_fc}/{shares}", "formula", qs.EPS)
-    addb("diluted_eps", "forecast", "Build", f"I{r}:M{r}", "Diluted EPS", f"I{r}",
-         f"cols I-M = FY{fc_years[0]}E-FY{fc_years[-1]}E")
+        qs.put(ws, f"{c}{r}", f"={c}{ni_fc}*Forecasts!{c}{drv['dividend_payout']}", "formula", qs.MONEY)
     r += 1
-    qs.section(ws, r, 2, 13, "Book value roll and excess return"); r += 1
+    bb_fc = r
+    qs.put(ws, f"B{r}", "Buybacks", "text")
+    for i in range(5):
+        c = FC[i]
+        qs.put(ws, f"{c}{r}", f"={c}{ni_fc}*(Forecasts!{c}{drv['total_payout']}-Forecasts!{c}{drv['dividend_payout']})",
+               "formula", qs.MONEY)
+    r += 1
+    shr_fc = r
+    qs.put(ws, f"B{r}", "Shares outstanding (m)", "text")
+    for i in range(5):
+        c = FC[i]
+        prev = f"'Balance Sheet'!{hcols[-1]}{shr_row}" if i == 0 else f"{FC[i-1]}{r}"
+        qs.put(ws, f"{c}{r}", f"={prev}-{c}{bb_fc}/Forecasts!{c}{drv['buyback_price']}", "formula", qs.SHARES)
+    r += 1
+    dil_fc = r
+    qs.put(ws, f"B{r}", "Diluted shares (m)", "text")
+    for i in range(5):
+        c = FC[i]
+        prev = f"'P&L'!{hcols[-1]}{eps_row + 1}" if i == 0 else f"{FC[i-1]}{r}"
+        qs.put(ws, f"{c}{r}", f"={prev}-{c}{bb_fc}/Forecasts!{c}{drv['buyback_price']}", "formula", qs.SHARES)
+    r += 1
+    bv_fc = r
+    qs.put(ws, f"B{r}", "Total equity (book value)", "text")
+    for i in range(5):
+        c = FC[i]
+        prev = f"'Balance Sheet'!{hcols[-1]}{eq_row}" if i == 0 else f"{FC[i-1]}{r}"
+        qs.put(ws, f"{c}{r}", f"={prev}+{c}{ni_fc}-{c}{div_fc}-{c}{bb_fc}", "formula", qs.MONEY)
+    r += 1
     bvps_fc = r
     qs.put(ws, f"B{r}", "Book value per share (USD)", "text")
     for i in range(5):
         c = FC[i]
-        prev = f"'Balance Sheet'!{hcols[-1]}{bvps_row}" if i == 0 else f"{FC[i-1]}{bvps_fc}"
-        qs.put(ws, f"{c}{r}", f"={prev}+{c}{eps_fc}*(1-Forecasts!{c}{drv['dividend_payout']})",
-               "formula", qs.PRICE)
+        qs.put(ws, f"{c}{r}", f"={c}{bv_fc}/{c}{shr_fc}", "formula", qs.PRICE)
     r += 1
-    roe_fc = r
-    qs.put(ws, f"B{r}", "ROE (EPS over opening book value)", "ratio")
+    eps_fc = r
+    qs.put(ws, f"B{r}", "Diluted EPS (USD)", "text")
     for i in range(5):
         c = FC[i]
-        prev = f"'Balance Sheet'!{hcols[-1]}{bvps_row}" if i == 0 else f"{FC[i-1]}{bvps_fc}"
-        qs.put(ws, f"{c}{r}", f"={c}{eps_fc}/{prev}", "ratio", qs.PCT1, italic=True)
+        qs.put(ws, f"{c}{r}", f"={c}{ni_fc}/{c}{dil_fc}", "formula", qs.EPS)
+    addb("diluted_eps", "forecast", "Build", f"I{r}:M{r}", "Diluted EPS", f"I{r}",
+         f"cols I-M = FY{fc_years[0]}E-FY{fc_years[-1]}E")
+    r += 1
+    roe_fc = r
+    qs.put(ws, f"B{r}", "ROE (net income over opening book value)", "ratio")
+    for i in range(5):
+        c = FC[i]
+        prev = f"'Balance Sheet'!{hcols[-1]}{eq_row}" if i == 0 else f"{FC[i-1]}{bv_fc}"
+        qs.put(ws, f"{c}{r}", f"={c}{ni_fc}/{prev}", "ratio", qs.PCT1, italic=True)
     r += 1
     ex_fc = r
     qs.put(ws, f"B{r}", "Excess return per share ((ROE - CoE) x opening BVPS)", "text")
@@ -436,7 +477,6 @@ def main():
         cap[key] = f"C{r}"
         addb(key, "assumption", "DCF", f"C{r}", lab, None, None)
         r += 1
-    assert cap["cost_of_equity"] == "C45" or True
     r += 1
     qs.band(ws, r, 2, 13, ["Explicit period (excess return)"] + fc_years)
     for i, y in enumerate(fc_years):
@@ -476,15 +516,33 @@ def main():
     r += 1
     qs.section(ws, r, 2, 13, "What the price implies (reverse DCF)"); r += 1
     pvs = out["sum_pv_excess_return"]
-    bv5 = f"Build!{FC[-1]}{bvps_fc}"
-    orow("implied_terminal_roe", "Implied terminal ROE at our terminal growth",
+    bv_open5 = f"Build!{FC[3]}{bvps_fc}"
+    orow("implied_terminal_roe", "Implied terminal ROE at our terminal growth (solved on the opening book of year 5)",
          f"={cap['cost_of_equity']}+(({cap['price']}-{cap['book_value_per_share']}-C{sum_pv})"
          f"*({cap['cost_of_equity']}-{cap['terminal_growth']})*(1+{cap['cost_of_equity']})^5)"
-         f"/({bv5}*(1+{cap['terminal_growth']}))", qs.PCT2)
-    orow("implied_growth", "Implied terminal growth at our terminal ROE",
+         f"/({bv_open5}*(1+{cap['terminal_growth']}))", qs.PCT2)
+    orow("implied_growth", "Implied perpetual growth of the terminal excess return",
          f"=((( {cap['price']}-{cap['book_value_per_share']}-C{sum_pv})*(1+{cap['cost_of_equity']})^5)"
          f"*{cap['cost_of_equity']}-{ex5})/(({cap['price']}-{cap['book_value_per_share']}-C{sum_pv})"
          f"*(1+{cap['cost_of_equity']})^5+{ex5})", qs.PCT2)
+    r += 1
+    qs.section(ws, r, 2, 13, "Terminal spread sensitivity (no perpetual excess return)"); r += 1
+    co = cap["cost_of_equity"]
+    tg = cap["terminal_growth"]
+    fade_mult = (f"(0.8/(1+{co})^6+0.6*(1+{tg})/(1+{co})^7+0.4*(1+{tg})^2/(1+{co})^8"
+                 f"+0.2*(1+{tg})^3/(1+{co})^9)")
+    qs.put(ws, f"B{r}", "Value per share if the terminal excess return fades linearly to zero over years 6 to 10", "text")
+    qs.put(ws, f"C{r}", f"=C{sv}-C{pvt}+(Build!{FC[-1]}{roe_fc}-{co})*Build!{FC[-1]}{bvps_fc}*{fade_mult}",
+           "formula", qs.PRICE)
+    fade_cell = f"C{r}"
+    manifest["bindings"].append(dict(concept="share_value_fade", role="output", sheet="DCF",
+                                     cell=fade_cell, label_cell=None,
+                                     label="Value per share with a fading terminal excess return",
+                                     formula_cell=fade_cell, axis=None))
+    r += 1
+    qs.put(ws, f"B{r}", "Terminal value as % of value per share", "ratio")
+    qs.put(ws, f"C{r}", f"=C{pvt}/C{sv}", "ratio", qs.PCT1, italic=True)
+    r += 1
     r += 1
     qs.section(ws, r, 2, 13, "Convention sensitivity (the same forecast discounted two ways)"); r += 1
     qs.put(ws, f"B{r}", "Value per share, mid-year convention (book convention)", "text")
@@ -547,15 +605,27 @@ def main():
         srow("pre", "Pre-tax income", lambda i: f"={FC[i]}{rb['rev']}-{FC[i]}{rb['exp']}-{FC[i]}{rb['prov']}")
         srow("tax", "Income tax expense", lambda i: f"={FC[i]}{rb['pre']}*Forecasts!{FC[i]}{drv['tax_rate']}")
         srow("ni", "Net income", lambda i: f"={FC[i]}{rb['pre']}-{FC[i]}{rb['tax']}", qs.MONEY, "formula", True)
-        srow("eps", "Diluted EPS", lambda i: f"={FC[i]}{rb['ni']}/{DCFX['shares_outstanding']}", qs.EPS)
+        srow("div", "Dividends",
+             lambda i: f"={FC[i]}{rb['ni']}*Forecasts!{FC[i]}{drv['dividend_payout']}")
+        srow("bb", "Buybacks",
+             lambda i: f"={FC[i]}{rb['ni']}*(Forecasts!{FC[i]}{drv['total_payout']}-Forecasts!{FC[i]}{drv['dividend_payout']})")
+        srow("shr", "Shares outstanding (m)",
+             lambda i: (f"='Balance Sheet'!{hcols[-1]}{shr_row}" if i == 0 else
+                        f"={FC[i-1]}{rb['shr']}") + f"-{FC[i]}{rb['bb']}/Forecasts!{FC[i]}{drv['buyback_price']}",
+             qs.SHARES)
+        srow("bv", "Total equity (book value)",
+             lambda i: (f"='Balance Sheet'!{hcols[-1]}{eq_row}" if i == 0 else
+                        f"={FC[i-1]}{rb['bv']}") + f"+{FC[i]}{rb['ni']}-{FC[i]}{rb['div']}-{FC[i]}{rb['bb']}")
+        srow("dil", "Diluted shares (m)",
+             lambda i: (f"='P&L'!{hcols[-1]}{eps_row + 1}" if i == 0 else
+                        f"={FC[i-1]}{rb['dil']}") + f"-{FC[i]}{rb['bb']}/Forecasts!{FC[i]}{drv['buyback_price']}",
+             qs.SHARES)
         srow("bvps", "Book value per share",
-             lambda i: (f"='Balance Sheet'!{hcols[-1]}{bvps_row}+{FC[i]}{rb['eps']}"
-                        f"*(1-Forecasts!{FC[i]}{drv['dividend_payout']})" if i == 0 else
-                        f"={FC[i-1]}{rb['bvps']}+{FC[i]}{rb['eps']}*(1-Forecasts!{FC[i]}{drv['dividend_payout']})"),
-             qs.PRICE)
+             lambda i: f"={FC[i]}{rb['bv']}/{FC[i]}{rb['shr']}", qs.PRICE)
+        srow("eps", "Diluted EPS", lambda i: f"={FC[i]}{rb['ni']}/{FC[i]}{rb['dil']}", qs.EPS)
         srow("roe", "ROE",
-             lambda i: (f"={FC[i]}{rb['eps']}/'Balance Sheet'!{hcols[-1]}{bvps_row}" if i == 0 else
-                        f"={FC[i]}{rb['eps']}/{FC[i-1]}{rb['bvps']}"), qs.PCT1, "ratio")
+             lambda i: (f"={FC[i]}{rb['ni']}/'Balance Sheet'!{hcols[-1]}{eq_row}" if i == 0 else
+                        f"={FC[i]}{rb['ni']}/{FC[i-1]}{rb['bv']}"), qs.PCT1, "ratio")
         srow("ex", "Excess return per share",
              lambda i: (f"=({FC[i]}{rb['roe']}-{DCFX['cost_of_equity']})*'Balance Sheet'!{hcols[-1]}{bvps_row}"
                         if i == 0 else
@@ -607,11 +677,11 @@ def main():
     qs.section(ws, r, 2, 13, "Peer P/E cross-check"); r += 1
     qs.put(ws, f"B{r}", "Peer median P/E (Peers tab)", "text")
     qs.put(ws, f"C{r}", f"=Peers!D{5 + len(peers)}", "link", qs.MULT); pe_med = f"C{r}"; r += 1
-    qs.put(ws, f"B{r}", f"FY{fc_years[0]}E EPS (Build)", "text")
-    qs.put(ws, f"C{r}", f"=Build!I{eps_fc}", "link", qs.EPS); eps_fc1 = f"C{r}"; r += 1
-    qs.put(ws, f"B{r}", "Implied value per share (peer P/E method)", "total")
+    qs.put(ws, f"B{r}", f"FY{hist[-1]}A diluted EPS (trailing, same basis as the peer P/E)", "text")
+    qs.put(ws, f"C{r}", f"='P&L'!{hcols[-1]}{eps_row}", "link", qs.EPS); eps_fc1 = f"C{r}"; r += 1
+    qs.put(ws, f"B{r}", "Implied value per share (trailing peer P/E cross-check)", "total")
     qs.put(ws, f"C{r}", f"={pe_med}*{eps_fc1}", "total", qs.PRICE); mult_val = f"C{r}"
-    addb("share_value", "output", "Multiples", mult_val, "Implied value per share (peer P/E method)", mult_val)
+    addb("share_value", "output", "Multiples", mult_val, "Implied value per share (trailing peer P/E cross-check)", mult_val)
     r += 1
     qs.put(ws, f"B{r}", "DCF value per share", "text"); qs.put(ws, f"C{r}", f"={DCFX['share_value']}", "link", qs.PRICE); r += 1
     qs.put(ws, f"B{r}", "Price target (average of the two methods)", "total")
@@ -668,7 +738,7 @@ def main():
     crow("our_eps", f"Our base EPS FY{fc_years[0]}E", f"=Build!I{eps_fc}", qs.EPS, "link")
     crow("gap", "Gap: consensus less our base revenue", f"={cc['rev']}-{cc['our_rev']}", qs.MONEY, "formula")
     crow("gap_pct", "Gap %: consensus against our base revenue", f"={cc['rev']}/{cc['our_rev']}-1", qs.PCT1, "formula")
-    crow("eps_gap_pct", "Gap %: consensus against our base EPS", f"={cc['eps']}/{cc['our_eps']}-1", qs.PCT1, "formula")
+    crow("eps_gap_pct", "Gap %: consensus adjusted EPS against our GAAP base EPS (indicative only)", f"={cc['eps']}/{cc['our_eps']}-1", qs.PCT1, "formula")
     crow("pt_dcf", "Consensus target less our DCF value", f"={cc['pt_avg']}-{DCFX['share_value']}", qs.PRICE, "formula")
     crow("pt_pt", "Consensus target less our price target", f"={cc['pt_avg']}-Multiples!{pt_cell}", qs.PRICE, "formula")
     crow("pt_up", "Consensus target implied upside at the price", f"={cc['pt_avg']}/{DCF['price']}-1", qs.PCT1, "formula")
@@ -689,9 +759,10 @@ def main():
 
     for key, row in drv.items():
         for i, y in enumerate(fc_years):
+            u_ = "currency" if key == "buyback_price" else "ratio"
             manifest["assumptions"].append(dict(
                 concept=key, scenario="base", value=float(cv("Forecasts", f"{FC[i]}{row}")),
-                unit="ratio", basis="analyst", from_year=y, to_year=y,
+                unit=u_, basis="analyst", from_year=y, to_year=y,
                 source_note=fnotes[key], binding_key=(key, "assumption", "Forecasts")))
     unit_map = dict(shares_outstanding="count", price="currency",
                     book_value_per_share="per_share")
@@ -701,7 +772,9 @@ def main():
             manifest["assumptions"].append(dict(
                 concept=b["concept"], scenario="base", value=float(val),
                 unit=unit_map.get(b["concept"], "ratio"),
-                basis="formula" if b["concept"] == "cost_of_equity" else "market",
+                basis=("formula" if b["concept"] == "cost_of_equity" else
+                       {"beta": "damodaran_industry", "erp": "convention",
+                        "terminal_growth": "convention"}.get(b["concept"], "market")),
                 from_year=None, to_year=None, source_note="v1 carry-over",
                 binding_key=(b["concept"], "assumption", "DCF")))
     for b in manifest["bindings"]:
@@ -739,6 +812,10 @@ def main():
                                        value=float(cv("Multiples", pt_cell)), sheet="Multiples",
                                        cell=pt_cell, binding_key=("price_target", "output", "Multiples")))
     manifest["valuations"].append(dict(scenario="base", method="excess_return",
+                                       metric="share_value_fade", value=float(cv("DCF", fade_cell)),
+                                       sheet="DCF", cell=fade_cell,
+                                       binding_key=("share_value_fade", "output", "DCF")))
+    manifest["valuations"].append(dict(scenario="base", method="excess_return",
                                        metric="share_value_eoy", value=float(cv("DCF", eoy_cell)),
                                        sheet="DCF", cell=eoy_cell, binding_key=("share_value_eoy", "output", "DCF")))
     manifest["valuations"].append(dict(scenario="base", method="synthesis",
@@ -765,6 +842,8 @@ def main():
              domain="valuation", unit_type="ratio", sign_convention=None),
         dict(concept_id="share_value_eoy", label="Value per share, end-of-year convention",
              domain="valuation", unit_type="per_share", sign_convention=None),
+        dict(concept_id="share_value_fade", label="Value per share with a fading terminal excess return",
+             domain="valuation", unit_type="per_share", sign_convention=None),
         dict(concept_id="book_value_per_share", label="Book value per share", domain="valuation",
              unit_type="per_share", sign_convention=None),
         dict(concept_id="efficiency_ratio", label="Efficiency ratio", domain="driver",
@@ -773,22 +852,32 @@ def main():
              unit_type="ratio", sign_convention=None),
         dict(concept_id="dividend_payout", label="Dividend payout ratio", domain="driver",
              unit_type="ratio", sign_convention=None),
+        dict(concept_id="total_payout", label="Total payout ratio (dividends + buybacks) / net income",
+             domain="driver", unit_type="ratio", sign_convention=None),
+        dict(concept_id="buyback_price", label="Buyback execution price", domain="driver",
+             unit_type="currency", sign_convention=None),
     ]
     # rate sensitivity: rerun the excess-return model at CoE + 100 bp
     def val_at(c2):
-        # recompute from the workbook inputs (base forecast)
-        revs = [cv("Build", f"{FC[i]}{rev_fc}") for i in range(5)]
+        # replay of the Build mechanics: buybacks cut shares at the snapshot price, book rolls by
+        # net income less dividends and buybacks, mid-year discounting (book convention)
         nis = [cv("Build", f"{FC[i]}{ni_fc}") for i in range(5)]
-        eps = [nis[i] / shares for i in range(5)]
-        payout = cv("Forecasts", f"I{drv['dividend_payout']}")
-        bv = bvps0
+        dp = cv("Forecasts", f"I{drv['dividend_payout']}")
+        tp = cv("Forecasts", f"I{drv['total_payout']}")
+        px = cv("Forecasts", f"I{drv['buyback_price']}")
+        s_prev, bv_prev, bvps_prev = shares, eq[-1], bvps0
         pv = 0.0
-        ex_last = None
+        ex_last = 0.0
         for i in range(5):
-            ex = (eps[i] / bv - c2) * bv
-            pv += ex / (1 + c2) ** (i + 1)
-            bv = bv + eps[i] * (1 - payout)
-            ex_last = ex if i == 4 else ex_last
+            dv = nis[i] * dp
+            bbx = nis[i] * (tp - dp)
+            s_cur = s_prev - bbx / px
+            bv_cur = bv_prev + nis[i] - dv - bbx
+            roe = nis[i] / bv_prev
+            ex = (roe - c2) * bvps_prev
+            pv += ex / (1 + c2) ** (i + 0.5)
+            s_prev, bv_prev, bvps_prev = s_cur, bv_cur, bv_cur / s_cur
+            ex_last = ex
         tv = ex_last * (1 + g) / (c2 - g)
         return bvps0 + pv + tv / (1 + c2) ** 5
     v0 = val_at(coe)
